@@ -3,7 +3,7 @@
 Multi-customer Deriv account connection and copy-trading platform.
 
 ## Stack
-- Next.js 14 / React 18
+- Next.js 15.5.31 / React 19.2.3
 - Neon PostgreSQL
 - Deriv OAuth 2.0 Authorization Code + PKCE
 - Deriv REST API for account authorization and OTP
