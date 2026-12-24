@@ -1,124 +1,61 @@
-# Deriv Setup Checklist
+# Deriv OAuth setup
 
-## Pre-Deployment
+## Production app
+- Deriv app: Chambe Forex Pulse
+- App ID: 34yYmvMto9OabbxhKj2Rz
+- App type: OAuth
+- Production URL: https://chambe-forex-pulse-v2-dsk7.vercel.app
+- Exact callback: https://chambe-forex-pulse-v2-dsk7.vercel.app/api/deriv/callback
 
-- [ ] Vercel app deployed to: https://chambe-forex-pulse-v2.vercel.app
-- [ ] Environment variables set in Vercel
-- [ ] GitHub repo connected to Vercel
-- [ ] All code pushed to main branch
+The callback must match one of the Redirect URLs registered in the Deriv developer dashboard exactly. The OAuth application already contains this callback.
 
-## Deriv OAuth Configuration
+## Required scopes
+The application registration must allow:
+- trade
+- account_manage
 
-### 1. Access Deriv Developer Dashboard
-- [ ] Go to https://deriv.com/app/account-settings
-- [ ] Click **"Security"** or find **"OAuth Applications"**
-- [ ] Find your app: **Forex Pulse**
-- [ ] App ID: **34yYmvMto9OabbxhKj2Rz**
+The login flow requests only these scopes. Application insights is not needed to authorize customer trading accounts. Do not request payment scope; Forex Pulse must not initiate deposits or withdrawals.
 
-### 2. Register Redirect URLs (CRITICAL)
+## Vercel environment
+Set these values on the production Vercel project chambe-forex-pulse-v2-dsk7:
 
-**Add these URLs to "Authorized Redirect URIs":**
+- DERIV_APP_ID=34yYmvMto9OabbxhKj2Rz
+- NEXT_PUBLIC_DERIV_APP_ID=34yYmvMto9OabbxhKj2Rz
+- NEXT_PUBLIC_APP_URL=https://chambe-forex-pulse-v2-dsk7.vercel.app
+- NEXT_PUBLIC_DERIV_REDIRECT_URI=https://chambe-forex-pulse-v2-dsk7.vercel.app/api/deriv/callback
+- DATABASE_URL=<Neon PostgreSQL connection string>
+- DERIV_TOKEN_SECRET=<at least 32 random characters>
+- OWNER_DERIV_ACCOUNT_ID=<owner Deriv account ID>
 
-```
-https://chambe-forex-pulse-v2.vercel.app
-https://chambe-forex-pulse-v2.vercel.app/api/deriv/callback
-```
+Never expose DATABASE_URL or DERIV_TOKEN_SECRET to browser code. Do not use a NEXT_PUBLIC_ prefix for secrets.
 
-**Steps:**
-- [ ] Click **"Edit"** on your app
-- [ ] Scroll to **"Redirect URIs"** or **"Authorized Redirect URIs"**
-- [ ] Add: `https://chambe-forex-pulse-v2.vercel.app`
-- [ ] Add: `https://chambe-forex-pulse-v2.vercel.app/api/deriv/callback`
-- [ ] Click **"Save"**
+## Customer connection
+1. Customer creates a Forex Pulse profile.
+2. Customer chooses Connect Deriv.
+3. Forex Pulse redirects to Deriv OAuth using Authorization Code + PKCE and a unique state.
+4. Deriv authenticates the customer and displays the requested consent.
+5. Deriv redirects to the exact callback URI.
+6. The backend validates state, exchanges the code using the PKCE verifier, retrieves the customer's Deriv account, and stores the token server-side.
+7. The token is associated with the Forex Pulse user ID, not used as the user ID.
 
-### 3. Verify OAuth Scopes
+Deriv third-party OAuth tokens expire and Deriv does not issue refresh tokens. When a token expires or returns 401, require the customer to reconnect; do not attempt refresh_token grant.
 
-**Required scopes should be enabled:**
-- [ ] **read** - Read account information
-- [ ] **trade** - Execute trades on user's behalf
+## Multi-account and safety rules
+- Each customer account is linked to its own Forex Pulse user and Deriv account ID.
+- Do not share tokens between customers.
+- A broadcaster can only target followers explicitly linked to that broadcaster.
+- A follower must be able to pause or disconnect.
+- Never send an order to every active account globally.
+- Do not enable real-money execution until the current WebSocket trading flow, risk limits, duplicate protection, per-account consent, and demo tests pass.
+- Forex Pulse does not request payment scope and does not withdraw or transfer customer funds.
 
-**Steps:**
-- [ ] In your app settings, check **"OAuth Scopes"**
-- [ ] Verify **"read"** is checked
-- [ ] Verify **"trade"** is checked
-- [ ] Click **"Save"**
-
-### 4. Copy App Credentials (for reference)
-
-- [ ] App ID: `34yYmvMto9OabbxhKj2Rz`
-- [ ] App Name: `Forex Pulse`
-- [ ] Status: Should show **"Active"** (not Suspended)
-
-## Production Verification
-
-### Test OAuth Flow
-
-1. [ ] Visit: https://chambe-forex-pulse-v2.vercel.app
-2. [ ] Click **"Connect Deriv Account"** button
-3. [ ] Should redirect to Deriv OAuth login page
-4. [ ] Log in with your Deriv credentials
-5. [ ] You should be asked to authorize ("Forex Pulse" wants to access your account)
-6. [ ] Click **"Authorize"** or **"Accept"**
-7. [ ] Should redirect back to https://chambe-forex-pulse-v2.vercel.app
-8. [ ] Should see user panel with:
-   - [ ] Your email address
-   - [ ] Your account ID
-   - [ ] Your balance
-   - [ ] Your currency
-9. [ ] Click **"Logout"** button
-10. [ ] Should return to login screen
-
-### Dashboard Features Test
-
-- [ ] After login, see trading dashboard
-- [ ] See stats: Open Trades, Followers, Volume, Fee
-- [ ] Mode buttons work: Broadcast, Read Only, Independent
-- [ ] Can select symbols: EURUSD, USDJPY, GBPUSD, XAUUSD
-- [ ] Can select direction: CALL, PUT
-- [ ] Can enter stake amount
-- [ ] Can click "Broadcast Trade to Followers"
-- [ ] Recent trade feed appears
-- [ ] User panel shows on right side
-- [ ] Logout button works
-
-## Troubleshooting
-
-### Issue: "OAuth error: invalid_request"
-**Solution:** Check that redirect URIs are exact in Deriv settings
-
-### Issue: "Session expired" after login
-**Solution:** Session is 24 hours; restart browser or clear cookies
-
-### Issue: User panel shows "Loading..."
-**Solution:** Check browser console for API errors; check Vercel logs
-
-### Issue: Deriv login doesn't redirect back
-**Solution:** 
-- Verify both redirect URLs are whitelisted in Deriv
-- Check exact spelling: https://chambe-forex-pulse-v2.vercel.app
-- Clear browser cache and cookies
-
-### Issue: "Not authenticated" on login
-**Solution:** Check that session cookie is set; check httpOnly setting
-
-## Support URLs
-
-- **Your App:** https://chambe-forex-pulse-v2.vercel.app
-- **OAuth Login:** https://chambe-forex-pulse-v2.vercel.app/api/deriv/login
-- **OAuth Callback:** https://chambe-forex-pulse-v2.vercel.app/api/deriv/callback
-- **User Info:** https://chambe-forex-pulse-v2.vercel.app/api/auth/user
-- **Logout:** https://chambe-forex-pulse-v2.vercel.app/api/auth/logout
-
-## Final Checklist
-
-- [ ] All environment variables set in Vercel
-- [ ] Vercel deployment successful (no build errors)
-- [ ] Both redirect URLs whitelisted in Deriv
-- [ ] OAuth scopes enabled in Deriv
-- [ ] App status is "Active" in Deriv
-- [ ] Can log in successfully
-- [ ] User panel displays correctly
-- [ ] Can log out successfully
-- [ ] Ready for production use
-
-✅ **App is production-ready!**
+## Testing checklist
+- [ ] Vercel production environment variables are configured.
+- [ ] Build and deployment succeed.
+- [ ] A new customer can register.
+- [ ] OAuth redirects to Deriv and returns to the registered callback.
+- [ ] The returned state is validated and token exchange succeeds.
+- [ ] The customer account is saved against the correct Forex Pulse user.
+- [ ] The customer can log out and reconnect.
+- [ ] A second customer can connect without seeing or replacing the first customer's account.
+- [ ] Demo-only end-to-end trading and emergency stop tests pass before enabling live execution.
