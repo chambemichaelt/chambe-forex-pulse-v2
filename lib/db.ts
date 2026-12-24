@@ -1008,6 +1008,19 @@ export async function updateFollowerStatus(
   };
 }
 
+export async function deleteUserDerivAccount(
+  userId: string,
+  accountId: string
+): Promise<boolean> {
+  const rows = await sql`
+    DELETE FROM deriv_accounts
+    WHERE user_id = ${userId}
+      AND account_id = ${accountId}
+    RETURNING id
+  `;
+  return rows.length > 0;
+}
+
 export async function deleteFollowerAccount(id: string): Promise<boolean> {
   const rows = await sql`
     DELETE FROM deriv_accounts
