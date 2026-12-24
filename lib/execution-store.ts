@@ -173,7 +173,7 @@ export async function createExecutionOrder(input: ExecutionOrderInput): Promise<
 export async function updateExecutionOrder(input: {
   runId: string;
   accountId: string;
-  status: 'open' | 'failed' | 'rejected' | 'closed';
+  status: 'pending' | 'open' | 'failed' | 'rejected' | 'closed';
   contractId?: number;
   transactionId?: number;
   buyPrice?: number;
@@ -420,7 +420,7 @@ export async function getOpenExecutionCounts(accountIds: string[]): Promise<Map<
   const rows = await sql`
     SELECT deriv_account_id, COUNT(*)::int AS open_count
     FROM execution_orders
-    WHERE status = 'open'
+    WHERE status IN ('open','pending')
       AND deriv_account_id IN (
         SELECT jsonb_array_elements_text(${jsonIds}::jsonb)
       )
