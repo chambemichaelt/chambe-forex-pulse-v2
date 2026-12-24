@@ -11,6 +11,8 @@ import {
   reserveDailyStake,
   releaseDailyStake,
   getExecutionOrders,
+  getOpenExecutionCounts,
+  getOpenExecutionOrdersForUser,
   updateExecutionOrder,
 } from '@/lib/execution-store';
 
@@ -65,7 +67,9 @@ async function getAccountMetadata(account: FollowerAccount) {
   return getDerivAccountsInfo(account.accessToken);
 }
 
-async function requestOtpUrl(account: FollowerAccount): Promise<string> {
+type AuthAccount = Pick<FollowerAccount, 'accessToken' | 'accountId' | 'connectionType'>;
+
+async function requestOtpUrl(account: AuthAccount): Promise<string> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${account.accessToken}`,
   };
@@ -381,6 +385,7 @@ export async function executeDemoSignal(
   ]);
   const settingsByAccount = new Map(settingsList.map((settings) => [settings.accountId, settings] as const));
   const candidates: TargetAccount[] = [];
+  const openCounts = await getOpenExecutionCounts(uniqueAccounts.map((account) => account.accountId));
 
   for (const account of uniqueAccounts) {
     const settings = settingsByAccount.get(account.accountId);
@@ -403,6 +408,11 @@ export async function executeDemoSignal(
     }
     if (String(accountInfo.accountType).toLowerCase() !== 'demo') {
       skipped.push({ accountId: account.accountId, reason: 'Real-money accounts are blocked by the demo-only execution engine.' });
+      continue;
+    }
+
+    if ((openCounts.get(account.accountId) ?? 0) >= 1) {
+      skipped.push({ accountId: account.accountId, reason: 'This account already has an open Forex Pulse demo contract.' });
       continue;
     }
 
@@ -508,5 +518,74 @@ export async function executeDemoSignal(
     failed,
     skipped,
     orders,
+  };
+}
+
+
+export async function reconcileDemoExecutions(
+  userId: string,
+  role: 'owner' | 'broadcaster' | 'follower'
+) {
+  const openOrders = await getOpenExecutionOrdersForUser(userId, role);
+  const grouped = new Map<string, typeof openOrders>();
+  for (const order of openOrders) {
+    grouped.set(order.accountId, [...(grouped.get(order.accountId) || []), order]);
+  }
+
+  const results = await mapWithConcurrency(
+    Array.from(grouped.entries()),
+    20,
+    async ([accountId, orders]) => {
+      const first = orders[0];
+      const authAccount: AuthAccount = {
+        accountId,
+        accessToken: first.accessToken,
+        connectionType: first.connectionType,
+      };
+      let socket: WebSocket | null = null;
+      let closed = 0;
+      try {
+        const url = await requestOtpUrl(authAccount);
+        socket = new WebSocket(url);
+        await waitForSocketOpen(socket);
+
+        let reqId = 100;
+        for (const order of orders) {
+          const response: any = await requestSocket(socket, {
+            proposal_open_contract: 1,
+            contract_id: order.contractId,
+          }, reqId++);
+          const contract = response.proposal_open_contract;
+          if (contract?.is_sold) {
+            await updateExecutionOrder({
+              runId: order.runId,
+              accountId,
+              status: 'closed',
+              profit: Number(contract.profit ?? 0),
+              payout: Number(contract.payout ?? 0),
+              sellPrice: Number(contract.sell_price ?? 0),
+            });
+            closed += 1;
+          } else {
+            await updateExecutionOrder({
+              runId: order.runId,
+              accountId,
+              status: 'open',
+            });
+          }
+        }
+        return { accountId, checked: orders.length, closed, error: null };
+      } catch (error) {
+        return { accountId, checked: orders.length, closed, error: safeError(error).message };
+      } finally {
+        try { socket?.close(); } catch { /* ignore close errors */ }
+      }
+    }
+  );
+
+  return {
+    checked: results.reduce((sum, item) => sum + item.checked, 0),
+    closed: results.reduce((sum, item) => sum + item.closed, 0),
+    accounts: results,
   };
 }
