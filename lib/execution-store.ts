@@ -1,0 +1,240 @@
+import { randomUUID } from 'crypto';
+import { sql } from '@/lib/neon';
+
+export interface AccountExecutionSettings {
+  accountId: string;
+  copyEnabled: boolean;
+  maxStake: number;
+  maxDailyStake: number;
+  allowLive: false;
+}
+
+export interface ExecutionRunInput {
+  broadcasterUserId: string;
+  signalId: string;
+  symbol: string;
+  direction: 'CALL' | 'PUT';
+  requestedStake: number;
+  duration: number;
+  durationUnit: 's' | 'm' | 'h' | 'd' | 't';
+}
+
+export interface ExecutionOrderInput {
+  runId: string;
+  userId: string;
+  accountId: string;
+  connectionType: 'oauth' | 'pat';
+  currency: string;
+  stake: number;
+}
+
+export const DEFAULT_EXECUTION_SETTINGS = {
+  copyEnabled: false,
+  maxStake: 1,
+  maxDailyStake: 5,
+  allowLive: false as const,
+};
+
+export async function getAccountExecutionSettings(
+  userId: string,
+  accountId: string
+): Promise<AccountExecutionSettings> {
+  const rows = await sql`
+    SELECT deriv_account_id, copy_enabled, max_stake, max_daily_stake
+    FROM account_execution_settings
+    WHERE user_id = ${userId} AND deriv_account_id = ${accountId}
+    LIMIT 1
+  `;
+  if (rows.length === 0) {
+    return { accountId, ...DEFAULT_EXECUTION_SETTINGS };
+  }
+  const row = rows[0];
+  return {
+    accountId: row.deriv_account_id,
+    copyEnabled: Boolean(row.copy_enabled),
+    maxStake: Number(row.max_stake),
+    maxDailyStake: Number(row.max_daily_stake),
+    allowLive: false,
+  };
+}
+
+export async function getUserExecutionSettings(
+  userId: string,
+  accountIds: string[]
+): Promise<AccountExecutionSettings[]> {
+  return Promise.all(accountIds.map((accountId) => getAccountExecutionSettings(userId, accountId)));
+}
+
+export async function saveAccountExecutionSettings(input: {
+  userId: string;
+  accountId: string;
+  copyEnabled: boolean;
+  maxStake: number;
+  maxDailyStake: number;
+}): Promise<AccountExecutionSettings> {
+  const rows = await sql`
+    INSERT INTO account_execution_settings (
+      id, user_id, deriv_account_id, copy_enabled, max_stake,
+      max_daily_stake, allow_live, created_at, updated_at
+    )
+    VALUES (
+      ${`execset_${randomUUID()}`}, ${input.userId}, ${input.accountId},
+      ${input.copyEnabled}, ${input.maxStake}, ${input.maxDailyStake},
+      FALSE, NOW(), NOW()
+    )
+    ON CONFLICT (deriv_account_id)
+    DO UPDATE SET
+      copy_enabled = EXCLUDED.copy_enabled,
+      max_stake = EXCLUDED.max_stake,
+      max_daily_stake = EXCLUDED.max_daily_stake,
+      allow_live = FALSE,
+      updated_at = NOW()
+    WHERE account_execution_settings.user_id = EXCLUDED.user_id
+    RETURNING deriv_account_id, copy_enabled, max_stake, max_daily_stake
+  `;
+  if (!rows[0]) throw new Error('Execution settings could not be saved for this account.');
+  const row = rows[0];
+  return {
+    accountId: row.deriv_account_id,
+    copyEnabled: Boolean(row.copy_enabled),
+    maxStake: Number(row.max_stake),
+    maxDailyStake: Number(row.max_daily_stake),
+    allowLive: false,
+  };
+}
+
+export async function createExecutionRun(input: ExecutionRunInput): Promise<{
+  id: string;
+  duplicate: boolean;
+  status: string;
+}> {
+  const id = `run_${randomUUID()}`;
+  const rows = await sql`
+    INSERT INTO execution_runs (
+      id, broadcaster_user_id, signal_id, symbol, direction,
+      requested_stake, duration, duration_unit, status, created_at
+    )
+    VALUES (
+      ${id}, ${input.broadcasterUserId}, ${input.signalId}, ${input.symbol},
+      ${input.direction}, ${input.requestedStake}, ${input.duration},
+      ${input.durationUnit}, 'processing', NOW()
+    )
+    ON CONFLICT (broadcaster_user_id, signal_id) DO NOTHING
+    RETURNING id, status
+  `;
+  if (rows[0]) return { id: rows[0].id, duplicate: false, status: rows[0].status };
+
+  const existing = await sql`
+    SELECT id, status FROM execution_runs
+    WHERE broadcaster_user_id = ${input.broadcasterUserId}
+      AND signal_id = ${input.signalId}
+    LIMIT 1
+  `;
+  return { id: existing[0]?.id ?? '', duplicate: true, status: existing[0]?.status ?? 'unknown' };
+}
+
+export async function createExecutionOrder(input: ExecutionOrderInput): Promise<string> {
+  const id = `order_${randomUUID()}`;
+  const rows = await sql`
+    INSERT INTO execution_orders (
+      id, run_id, user_id, deriv_account_id, connection_type,
+      currency, stake, status, created_at, updated_at
+    )
+    VALUES (
+      ${id}, ${input.runId}, ${input.userId}, ${input.accountId},
+      ${input.connectionType}, ${input.currency}, ${input.stake},
+      'pending', NOW(), NOW()
+    )
+    ON CONFLICT (run_id, deriv_account_id) DO NOTHING
+    RETURNING id
+  `;
+  return rows[0]?.id ?? '';
+}
+
+export async function updateExecutionOrder(input: {
+  runId: string;
+  accountId: string;
+  status: 'open' | 'failed' | 'rejected' | 'closed';
+  contractId?: number;
+  transactionId?: number;
+  buyPrice?: number;
+  errorCode?: string;
+  errorMessage?: string;
+}): Promise<void> {
+  await sql`
+    UPDATE execution_orders
+    SET status = ${input.status},
+        contract_id = ${input.contractId ?? null},
+        transaction_id = ${input.transactionId ?? null},
+        buy_price = ${input.buyPrice ?? null},
+        error_code = ${input.errorCode ?? null},
+        error_message = ${input.errorMessage ?? null},
+        updated_at = NOW()
+    WHERE run_id = ${input.runId}
+      AND deriv_account_id = ${input.accountId}
+  `;
+}
+
+export async function getAccountDailyStake(accountId: string): Promise<number> {
+  const rows = await sql`
+    SELECT COALESCE(SUM(stake), 0)::float8 AS total
+    FROM execution_orders
+    WHERE deriv_account_id = ${accountId}
+      AND created_at >= DATE_TRUNC('day', NOW())
+      AND status IN ('pending','open','closed')
+  `;
+  return Number(rows[0]?.total ?? 0);
+}
+
+export async function finalizeExecutionRun(runId: string): Promise<string> {
+  const rows = await sql`
+    SELECT
+      COUNT(*)::int AS total,
+      COUNT(*) FILTER (WHERE status = 'open')::int AS succeeded,
+      COUNT(*) FILTER (WHERE status IN ('failed','rejected'))::int AS failed
+    FROM execution_orders
+    WHERE run_id = ${runId}
+  `;
+  const total = Number(rows[0]?.total ?? 0);
+  const succeeded = Number(rows[0]?.succeeded ?? 0);
+  const failed = Number(rows[0]?.failed ?? 0);
+  const status = succeeded === 0 ? 'failed' : failed > 0 ? 'partial' : 'completed';
+  await sql`
+    UPDATE execution_runs
+    SET status = ${status}, completed_at = NOW()
+    WHERE id = ${runId}
+  `;
+  return status;
+}
+
+export async function getExecutionRun(runId: string) {
+  const rows = await sql`
+    SELECT id, signal_id, symbol, direction, requested_stake,
+      duration, duration_unit, status, created_at, completed_at
+    FROM execution_runs
+    WHERE id = ${runId}
+    LIMIT 1
+  `;
+  return rows[0] ?? null;
+}
+
+export async function getExecutionOrders(runId: string) {
+  const rows = await sql`
+    SELECT deriv_account_id, currency, stake, status, contract_id,
+      transaction_id, buy_price, error_code, error_message
+    FROM execution_orders
+    WHERE run_id = ${runId}
+    ORDER BY created_at ASC
+  `;
+  return rows.map((row) => ({
+    accountId: row.deriv_account_id,
+    currency: row.currency,
+    stake: Number(row.stake),
+    status: row.status,
+    contractId: row.contract_id ? Number(row.contract_id) : null,
+    transactionId: row.transaction_id ? Number(row.transaction_id) : null,
+    buyPrice: row.buy_price === null ? null : Number(row.buy_price),
+    errorCode: row.error_code,
+    errorMessage: row.error_message,
+  }));
+}
