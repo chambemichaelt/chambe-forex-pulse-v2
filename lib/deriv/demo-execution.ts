@@ -212,7 +212,7 @@ async function executePatBulkDemoOrders(
     groups.set(key, [...(groups.get(key) || []), target]);
   }
 
-  for (const group of groups.values()) {
+  for (const group of Array.from(groups.values())) {
     for (let offset = 0; offset < group.length; offset += 100) {
       const batch = group.slice(offset, offset + 100);
       try {
@@ -234,7 +234,7 @@ async function executePatBulkDemoOrders(
                 duration: signal.duration,
                 duration_unit: signal.durationUnit,
               },
-              accounts: batch.map((target) => ({
+              accounts: batch.map((target: TargetAccount) => ({
                 token: target.account.accessToken,
                 account_id: target.account.accountId,
               })),
