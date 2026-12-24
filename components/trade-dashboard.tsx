@@ -51,6 +51,8 @@ type ExecutionOrder = {
   stake: number;
   status: string;
   contractId: number | null;
+  profit: number | null;
+  payout: number | null;
   errorMessage: string | null;
   createdAt: string;
 };
@@ -198,6 +200,9 @@ export function TradeDashboard() {
     }
     const loadExecutions = async () => {
       try {
+        if (canBroadcast) {
+          await fetch('/api/trade/reconcile', { method: 'POST' });
+        }
         const response = await fetch('/api/trade/executions', { cache: 'no-store' });
         const data = await response.json();
         setExecutionOrders(response.ok ? data.executions ?? [] : []);
@@ -206,9 +211,9 @@ export function TradeDashboard() {
       }
     };
     loadExecutions();
-    const interval = setInterval(loadExecutions, 15000);
+    const interval = setInterval(loadExecutions, 60000);
     return () => clearInterval(interval);
-  }, [loggedIn]);
+  }, [loggedIn, canBroadcast]);
 
   useEffect(() => {
     if (!loggedIn || !canBroadcast) {
@@ -529,7 +534,7 @@ export function TradeDashboard() {
                         <div>
                           <div className="feed-symbol">{order.symbol} · {order.direction}</div>
                           <div className="feed-meta">{order.accountId} · {order.stake} {order.currency} · {new Date(order.createdAt).toLocaleString()}</div>
-                          <div className="feed-meta">{order.errorMessage || (order.contractId ? `Contract #${order.contractId}` : 'No contract ID')}</div>
+                          <div className="feed-meta">{order.errorMessage || (order.contractId ? `Contract #${order.contractId}` : 'No contract ID')}{order.status === 'closed' && order.profit !== null ? ` · P/L ${order.profit.toFixed(2)} ${order.currency}` : ''}</div>
                         </div>
                         <div className="feed-side">
                           <div>{order.status.toUpperCase()}</div>
