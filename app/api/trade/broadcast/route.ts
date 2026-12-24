@@ -17,6 +17,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Broadcaster permission required' }, { status: 403 });
     }
 
+    if (process.env.FOREXPULSE_DEMO_EXECUTION_ENABLED !== 'true') {
+      return NextResponse.json(
+        { error: 'Demo execution is disabled by the platform administrator.' },
+        { status: 423 }
+      );
+    }
+
     const body = await request.json().catch(() => ({}));
     const signalId = typeof body.signalId === 'string' ? body.signalId.trim() : '';
     const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
