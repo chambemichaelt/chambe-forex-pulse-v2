@@ -68,16 +68,24 @@ const followers = new Map<string, FollowerAccount>();
 const trades = new Map<string, TradeRecord>();
 const commissions = new Map<string, CommissionRecord>();
 
-const TOKEN_SECRET = process.env.DERIV_TOKEN_SECRET ?? 'forex-pulse-dev-secret';
+const LEGACY_TOKEN_SECRET = 'forex-pulse-dev-secret';
 const IV_LENGTH = 16;
 
-function deriveKey(): Buffer {
-  return createHash('sha256').update(TOKEN_SECRET).digest();
+function deriveKey(secret: string): Buffer {
+  return createHash('sha256').update(secret).digest();
+}
+
+function getTokenSecret(): string {
+  const secret = process.env.DERIV_TOKEN_SECRET?.trim();
+  if (!secret || secret.length < 32) {
+    throw new Error('DERIV_TOKEN_SECRET must be configured with at least 32 characters before storing Deriv tokens.');
+  }
+  return secret;
 }
 
 export function encryptToken(value: string): string {
   const iv = randomBytes(IV_LENGTH);
-  const cipher = createCipheriv('aes-256-cbc', deriveKey(), iv);
+  const cipher = createCipheriv('aes-256-cbc', deriveKey(getTokenSecret()), iv);
   const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
   return `${iv.toString('hex')}:${encrypted.toString('hex')}`;
 }
@@ -90,12 +98,24 @@ export function decryptToken(encrypted: string): string {
 
   try {
     const iv = Buffer.from(ivHex, 'hex');
-    const decipher = createDecipheriv('aes-256-cbc', deriveKey(), iv);
-    const decrypted = Buffer.concat([
-      decipher.update(Buffer.from(encryptedHex, 'hex')),
-      decipher.final(),
-    ]);
-    return decrypted.toString('utf8');
+    const ciphertext = Buffer.from(encryptedHex, 'hex');
+    const secrets = [
+      process.env.DERIV_TOKEN_SECRET?.trim(),
+      LEGACY_TOKEN_SECRET,
+    ].filter((secret): secret is string => Boolean(secret));
+    for (const secret of secrets) {
+      try {
+        const decipher = createDecipheriv('aes-256-cbc', deriveKey(secret), iv);
+        const decrypted = Buffer.concat([
+          decipher.update(ciphertext),
+          decipher.final(),
+        ]);
+        return decrypted.toString('utf8');
+      } catch {
+        // Try the legacy key only for existing encrypted records.
+      }
+    }
+    throw new Error('Unable to decrypt Deriv token. Check DERIV_TOKEN_SECRET.');
   } catch (error) {
     return encrypted;
   }
