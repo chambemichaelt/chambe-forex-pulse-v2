@@ -463,3 +463,53 @@ export async function getOpenExecutionOrdersForUser(
     accessToken: decryptToken(row.access_token),
   }));
 }
+
+
+export async function getPendingExecutionOrdersForUser(
+  userId: string,
+  role: 'owner' | 'broadcaster' | 'follower'
+) {
+  const rows = await sql`
+    SELECT
+      eo.run_id,
+      eo.user_id,
+      eo.deriv_account_id,
+      eo.connection_type,
+      eo.access_token,
+      eo.currency,
+      eo.stake,
+      eo.created_at,
+      er.signal_id,
+      er.symbol,
+      er.direction,
+      er.duration,
+      er.duration_unit
+    FROM execution_orders eo
+    INNER JOIN execution_runs er ON er.id = eo.run_id
+    INNER JOIN deriv_accounts da ON da.account_id = eo.deriv_account_id
+    WHERE eo.status = 'pending'
+      AND eo.contract_id IS NULL
+      AND (
+        ${role} = 'owner'
+        OR (${role} = 'broadcaster' AND er.broadcaster_user_id = ${userId})
+        OR (${role} = 'follower' AND eo.user_id = ${userId})
+      )
+    ORDER BY eo.created_at ASC
+    LIMIT 500
+  `;
+  return rows.map((row) => ({
+    runId: row.run_id,
+    userId: row.user_id,
+    accountId: row.deriv_account_id,
+    connectionType: row.connection_type as 'oauth' | 'pat',
+    accessToken: decryptToken(row.access_token),
+    currency: row.currency,
+    stake: Number(row.stake),
+    createdAt: new Date(row.created_at).toISOString(),
+    signalId: row.signal_id,
+    symbol: row.symbol,
+    direction: row.direction as 'CALL' | 'PUT',
+    duration: Number(row.duration),
+    durationUnit: row.duration_unit as 's' | 'm' | 'h' | 'd' | 't',
+  }));
+}
