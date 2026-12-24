@@ -95,7 +95,7 @@ const defaultForm = {
 type DerivDurationUnit = 's' | 'm' | 'h' | 'd' | 't';
 
 function parseDerivDuration(value?: string): { quantity: number; unit: DerivDurationUnit } | null {
-  const match = value?.trim().match(/^(\\d+)([smhdt])$/i);
+  const match = value?.trim().match(/^(\d+)([smhdt])$/i);
   if (!match) return null;
   return { quantity: Number(match[1]), unit: match[2].toLowerCase() as DerivDurationUnit };
 }
