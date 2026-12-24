@@ -22,6 +22,7 @@ const MAX_PARALLEL_OAUTH_ORDERS = 20;
 
 class DerivRequestTimeoutError extends Error {}
 class UncertainExecutionError extends Error {}
+class DefinitiveBulkError extends Error {}
 
 type TradeSignal = {
   signalId: string;
@@ -176,7 +177,7 @@ async function recoverPurchaseFromStatement(
     const url = await requestOtpUrl(target.account);
     socket = new WebSocket(url);
     await waitForSocketOpen(socket);
-    const from = Math.max(0, Math.floor(startedAt / 1000) - 120);
+    const from = Math.max(0, Math.floor(startedAt / 1000) - 10);
     const to = Math.floor(Date.now() / 1000) + 5;
     const response: any = await requestSocket(socket, {
       statement: 1,
@@ -202,7 +203,7 @@ async function recoverPurchaseFromStatement(
       const symbolMatches = transaction.symbol === signal.symbol || descriptor.includes(signal.symbol);
       const directionMatches = descriptor.includes(signal.direction);
       const appMatches = String(transaction.app_id ?? '') === appId;
-      const timeMatches = transactionTime >= from && transactionTime <= to;
+      const timeMatches = transactionTime >= Math.floor(startedAt / 1000) - 5 && transactionTime <= to;
       const amountMatches = Number.isFinite(amount) && Math.abs(amount - target.stake) <= 0.02;
       return appMatches && timeMatches && amountMatches && symbolMatches && directionMatches;
     });
@@ -296,7 +297,13 @@ async function executeOAuthDemoOrder(target: TargetAccount, signal: TradeSignal)
     } catch (error) {
       if (error instanceof DerivRequestTimeoutError) {
         const recovery = await recoverPurchaseFromStatement(target, signal, buyStartedAt);
-        if (recovery.kind === 'found') return recovery;
+        if (recovery.kind === 'found') {
+          return {
+            contractId: recovery.contractId,
+            transactionId: recovery.transactionId,
+            buyPrice: recovery.buyPrice,
+          };
+        }
         if (recovery.kind === 'not_found') {
           throw new Error('Deriv statement confirms the contract was not purchased.');
         }
@@ -347,6 +354,7 @@ async function executePatBulkDemoOrders(
   for (const group of Array.from(groups.values())) {
     for (let offset = 0; offset < group.length; offset += 100) {
       const batch = group.slice(offset, offset + 100);
+      const startedAt = Date.now();
       try {
         const response = await fetch(
           `${DERIV_API_URL}/trading/v1/options/contracts/bulk-purchase/demo`,
@@ -376,7 +384,10 @@ async function executePatBulkDemoOrders(
         );
         const result = await response.json();
         if (!response.ok) {
-          throw new Error(result.errors?.[0]?.message || 'Deriv bulk purchase request failed');
+          if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+            throw new DefinitiveBulkError(result.errors?.[0]?.message || 'Deriv rejected the bulk purchase request');
+          }
+          throw new Error(result.errors?.[0]?.message || 'Deriv bulk purchase response was inconclusive');
         }
 
         const transactions = result.data?.transactions ?? [];
@@ -387,14 +398,7 @@ async function executePatBulkDemoOrders(
         for (const target of batch) {
           const transaction = byAccount.get(target.account.accountId);
           if (!transaction) {
-            await updateExecutionOrder({
-              runId,
-              accountId: target.account.accountId,
-              status: 'failed',
-              errorCode: 'MISSING_BULK_RESULT',
-              errorMessage: 'Deriv did not return a result for this account.',
-            });
-            await releaseDailyStake(target.account.accountId, target.stake);
+            await applyStatementRecovery(target, signal, runId, startedAt);
           } else if (transaction.error) {
             await updateExecutionOrder({
               runId,
@@ -404,6 +408,8 @@ async function executePatBulkDemoOrders(
               errorMessage: String(transaction.error.message || 'Account purchase failed').slice(0, 240),
             });
             await releaseDailyStake(target.account.accountId, target.stake);
+          } else if (!transaction.contract_id) {
+            await applyStatementRecovery(target, signal, runId, startedAt);
           } else {
             await updateExecutionOrder({
               runId,
@@ -416,16 +422,23 @@ async function executePatBulkDemoOrders(
           }
         }
       } catch (error) {
-        const failure = safeError(error);
-        for (const target of batch) {
-          await updateExecutionOrder({
-            runId,
-            accountId: target.account.accountId,
-            status: 'failed',
-            errorCode: failure.code,
-            errorMessage: failure.message,
+        if (error instanceof DefinitiveBulkError) {
+          const failure = safeError(error);
+          for (const target of batch) {
+            await updateExecutionOrder({
+              runId,
+              accountId: target.account.accountId,
+              status: 'failed',
+              errorCode: failure.code,
+              errorMessage: failure.message,
+            });
+            await releaseDailyStake(target.account.accountId, target.stake);
+          }
+        } else {
+          await mapWithConcurrency(batch, 20, async (target) => {
+            await applyStatementRecovery(target, signal, runId, startedAt);
+            return null;
           });
-          await releaseDailyStake(target.account.accountId, target.stake);
         }
       }
     }
@@ -453,14 +466,17 @@ async function executeOAuthOrders(
         });
       } catch (error) {
         const failure = safeError(error);
+        const uncertain = error instanceof UncertainExecutionError;
         await updateExecutionOrder({
           runId,
           accountId: target.account.accountId,
-          status: 'failed',
-          errorCode: failure.code,
+          status: uncertain ? 'pending' : 'failed',
+          errorCode: uncertain ? 'EXECUTION_UNCERTAIN' : failure.code,
           errorMessage: failure.message,
         });
-        await releaseDailyStake(target.account.accountId, target.stake);
+        if (!uncertain) {
+          await releaseDailyStake(target.account.accountId, target.stake);
+        }
       }
     }
   };
