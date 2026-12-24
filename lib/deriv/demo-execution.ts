@@ -723,6 +723,7 @@ export async function reconcileDemoExecutions(
         transactionId: recovery.transactionId,
         buyPrice: recovery.buyPrice,
       });
+      await finalizeExecutionRun(order.runId);
       return { accountId: order.accountId, checked: 1, recovered: 1, closed: 0, error: null };
     }
     if (recovery.kind === 'not_found') {
@@ -734,6 +735,7 @@ export async function reconcileDemoExecutions(
         errorMessage: 'Deriv statement confirms no purchase was recorded.',
       });
       await releaseDailyStake(order.accountId, order.stake);
+      await finalizeExecutionRun(order.runId);
       return { accountId: order.accountId, checked: 1, recovered: 0, closed: 0, error: null };
     }
     await updateExecutionOrder({
