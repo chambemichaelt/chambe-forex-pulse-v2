@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
   oauthUrl.searchParams.set('response_type', 'code');
   oauthUrl.searchParams.set('client_id', APP_ID);
   oauthUrl.searchParams.set('redirect_uri', REDIRECT_URI);
-  oauthUrl.searchParams.set('scope', 'trade account_manage');
+  oauthUrl.searchParams.set('scope', 'trade');
   oauthUrl.searchParams.set('state', state);
   oauthUrl.searchParams.set('code_challenge', codeChallenge);
   oauthUrl.searchParams.set('code_challenge_method', 'S256');
