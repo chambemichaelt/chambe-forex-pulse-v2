@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { sql } from '@/lib/neon';
+import { decryptToken } from '@/lib/db';
 
 export interface AccountExecutionSettings {
   accountId: string;
@@ -178,15 +179,22 @@ export async function updateExecutionOrder(input: {
   buyPrice?: number;
   errorCode?: string;
   errorMessage?: string;
+  profit?: number;
+  payout?: number;
+  sellPrice?: number;
 }): Promise<void> {
   await sql`
     UPDATE execution_orders
     SET status = ${input.status},
-        contract_id = ${input.contractId ?? null},
-        transaction_id = ${input.transactionId ?? null},
-        buy_price = ${input.buyPrice ?? null},
-        error_code = ${input.errorCode ?? null},
-        error_message = ${input.errorMessage ?? null},
+        contract_id = COALESCE(${input.contractId ?? null}, contract_id),
+        transaction_id = COALESCE(${input.transactionId ?? null}, transaction_id),
+        buy_price = COALESCE(${input.buyPrice ?? null}, buy_price),
+        profit = COALESCE(${input.profit ?? null}, profit),
+        payout = COALESCE(${input.payout ?? null}, payout),
+        sell_price = COALESCE(${input.sellPrice ?? null}, sell_price),
+        error_code = COALESCE(${input.errorCode ?? null}, error_code),
+        error_message = COALESCE(${input.errorMessage ?? null}, error_message),
+        last_checked_at = NOW(),
         updated_at = NOW()
     WHERE run_id = ${input.runId}
       AND deriv_account_id = ${input.accountId}
@@ -319,7 +327,7 @@ export async function getExecutionRun(runId: string) {
 export async function getExecutionOrders(runId: string) {
   const rows = await sql`
     SELECT deriv_account_id, currency, stake, status, contract_id,
-      transaction_id, buy_price, error_code, error_message
+      transaction_id, buy_price, profit, payout, sell_price, error_code, error_message
     FROM execution_orders
     WHERE run_id = ${runId}
     ORDER BY created_at ASC
@@ -332,6 +340,9 @@ export async function getExecutionOrders(runId: string) {
     contractId: row.contract_id ? Number(row.contract_id) : null,
     transactionId: row.transaction_id ? Number(row.transaction_id) : null,
     buyPrice: row.buy_price === null ? null : Number(row.buy_price),
+    profit: row.profit === null ? null : Number(row.profit),
+    payout: row.payout === null ? null : Number(row.payout),
+    sellPrice: row.sell_price === null ? null : Number(row.sell_price),
     errorCode: row.error_code,
     errorMessage: row.error_message,
   }));
@@ -361,6 +372,9 @@ export async function getExecutionHistory(
       eo.contract_id,
       eo.transaction_id,
       eo.buy_price,
+      eo.profit,
+      eo.payout,
+      eo.sell_price,
       eo.error_code,
       eo.error_message
     FROM execution_runs er
@@ -391,7 +405,61 @@ export async function getExecutionHistory(
     contractId: row.contract_id ? Number(row.contract_id) : null,
     transactionId: row.transaction_id ? Number(row.transaction_id) : null,
     buyPrice: row.buy_price === null ? null : Number(row.buy_price),
+    profit: row.profit === null ? null : Number(row.profit),
+    payout: row.payout === null ? null : Number(row.payout),
+    sellPrice: row.sell_price === null ? null : Number(row.sell_price),
     errorCode: row.error_code,
     errorMessage: row.error_message,
+  }));
+}
+
+
+export async function getOpenExecutionCounts(accountIds: string[]): Promise<Map<string, number>> {
+  if (accountIds.length === 0) return new Map();
+  const jsonIds = JSON.stringify(accountIds);
+  const rows = await sql`
+    SELECT deriv_account_id, COUNT(*)::int AS open_count
+    FROM execution_orders
+    WHERE status = 'open'
+      AND deriv_account_id IN (
+        SELECT jsonb_array_elements_text(${jsonIds}::jsonb)
+      )
+    GROUP BY deriv_account_id
+  `;
+  return new Map(rows.map((row) => [row.deriv_account_id, Number(row.open_count)]));
+}
+
+export async function getOpenExecutionOrdersForUser(
+  userId: string,
+  role: 'owner' | 'broadcaster' | 'follower'
+) {
+  const rows = await sql`
+    SELECT
+      eo.run_id,
+      eo.user_id,
+      eo.deriv_account_id,
+      eo.contract_id,
+      da.connection_type,
+      da.access_token
+    FROM execution_orders eo
+    INNER JOIN execution_runs er ON er.id = eo.run_id
+    INNER JOIN deriv_accounts da ON da.account_id = eo.deriv_account_id
+    WHERE eo.status = 'open'
+      AND eo.contract_id IS NOT NULL
+      AND (
+        ${role} = 'owner'
+        OR (${role} = 'broadcaster' AND er.broadcaster_user_id = ${userId})
+        OR (${role} = 'follower' AND eo.user_id = ${userId})
+      )
+    ORDER BY eo.created_at ASC
+    LIMIT 500
+  `;
+  return rows.map((row) => ({
+    runId: row.run_id,
+    userId: row.user_id,
+    accountId: row.deriv_account_id,
+    contractId: Number(row.contract_id),
+    connectionType: row.connection_type as 'oauth' | 'pat',
+    accessToken: decryptToken(row.access_token),
   }));
 }
