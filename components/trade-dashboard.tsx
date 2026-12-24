@@ -394,11 +394,13 @@ export function TradeDashboard() {
                 </div>
 
                 {canBroadcast ? (
-                  <button className="success-button full" disabled>
-                    Live trading disabled — demo verification pending
-                  </button>
-                  <div className="feed-meta">
-                    No orders will be sent from this dashboard until the multi-account execution engine passes demo tests.
+                  <div>
+                    <button className="success-button full" disabled>
+                      Live trading disabled — demo verification pending
+                    </button>
+                    <div className="feed-meta">
+                      No orders will be sent from this dashboard until the multi-account execution engine passes demo tests.
+                    </div>
                   </div>
                 ) : (
                   <div className="feed-meta">
