@@ -296,18 +296,26 @@ export async function finalizeExecutionRun(runId: string): Promise<string> {
   const rows = await sql`
     SELECT
       COUNT(*)::int AS total,
-      COUNT(*) FILTER (WHERE status = 'open')::int AS succeeded,
-      COUNT(*) FILTER (WHERE status IN ('failed','rejected'))::int AS failed
+      COUNT(*) FILTER (WHERE status IN ('open','closed'))::int AS succeeded,
+      COUNT(*) FILTER (WHERE status IN ('failed','rejected'))::int AS failed,
+      COUNT(*) FILTER (WHERE status = 'pending')::int AS pending
     FROM execution_orders
     WHERE run_id = ${runId}
   `;
-  const total = Number(rows[0]?.total ?? 0);
   const succeeded = Number(rows[0]?.succeeded ?? 0);
   const failed = Number(rows[0]?.failed ?? 0);
-  const status = succeeded === 0 ? 'failed' : failed > 0 ? 'partial' : 'completed';
+  const pending = Number(rows[0]?.pending ?? 0);
+  const status = pending > 0
+    ? 'processing'
+    : succeeded === 0
+      ? 'failed'
+      : failed > 0
+        ? 'partial'
+        : 'completed';
   await sql`
     UPDATE execution_runs
-    SET status = ${status}, completed_at = NOW()
+    SET status = ${status},
+        completed_at = CASE WHEN ${status} = 'processing' THEN NULL ELSE NOW() END
     WHERE id = ${runId}
   `;
   return status;
