@@ -51,6 +51,23 @@ Deriv third-party OAuth access tokens expire and no refresh token is issued. Req
 
 Never log or return PATs to the browser after submission.
 
+## Deriv Options contract coverage
+
+The execution payload is contract-type driven; it is not limited to CALL/PUT. It accepts the current Deriv proposal-schema contract types:
+
+- Rise/Fall and directional: CALL, PUT, HIGHER, LOWER, UPORDOWN.
+- Multipliers: MULTUP, MULTDOWN, including multiplier, cancellation, take-profit and stop-loss parameters.
+- Vanilla: VANILLALONGCALL, VANILLALONGPUT, with the expiry and barrier parameters required by the selected market.
+- Accumulators: ACCU, including growth_rate and supported limit_order parameters.
+- Turbos: TURBOSLONG, TURBOSSHORT.
+- Other Deriv options: touch/no-touch, in/out, Asians, digits, tick high/low, reset, run and expiry contracts when Deriv makes them available for the selected symbol.
+
+Rise/Fall in the DTrader interface maps to the Deriv CALL/PUT contract types. The public API endpoint GET /api/deriv/contracts?symbol=R_100 returns the live contracts_for catalogue for a symbol. This catalogue is authoritative for which contract types are currently offered on that underlying; the supported contract type list in the API route is a request validation allow-list, not a promise that every symbol supports every type.
+
+The broadcast endpoint accepts contractType and contractParameters. Contract-specific values such as barrier, barrier2, multiplier, cancellation, limit_order, growth_rate, date_expiry, duration, duration_unit, selected_tick and payout_per_point are validated and passed through to Deriv. PAT bulk execution and OAuth WebSocket execution use the same contract parameters, with account-specific currency and stake.
+
+Deriv's current WebSocket proposal schema is the contract-parameter reference. The API may reject a contract if its required parameters are missing or the selected symbol does not offer that contract. The engine records the actual contract type and parameters for reconciliation.
+
 ## Demo copy execution
 
 The Preview environment has the demo execution switch enabled; Production and Development keep it disabled.
@@ -62,7 +79,7 @@ The Preview environment has the demo execution switch enabled; Production and De
 - The app verifies the account is demo before submission and rejects a WebSocket URL that points to the real endpoint.
 - Default cap: 1.00 account-currency unit per trade, 5.00 account-currency units reserved per Harare calendar day, and one open Forex Pulse-managed contract per account.
 - Unique signal IDs prevent duplicate submissions. Failed orders release daily stake reservations.
-- If a purchase response is lost, the app checks the Deriv account statement against app ID, amount, symbol, direction, and time before deciding whether the order exists. Unresolved results remain pending and block further orders for that account; the engine never blindly retries.
+- If a purchase response is lost, the app checks the Deriv account statement against app ID, amount, symbol, contract type, and time before deciding whether the order exists. Unresolved results remain pending and block further orders for that account; the engine never blindly retries.
 - The dashboard reconciles pending purchases and contract status approximately once per minute.
 
 The daily stake cap is not a guaranteed loss limit and does not include trades placed outside Forex Pulse. Commission settlement and real-money execution remain separate, disabled work.
