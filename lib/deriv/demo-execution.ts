@@ -207,7 +207,7 @@ async function recoverPurchaseFromStatement(
       const directionMatches = descriptor.includes(signal.direction);
       const appMatches = String(transaction.app_id ?? '') === appId;
       const timeMatches = transactionTime >= Math.floor(startedAt / 1000) - 5 && transactionTime <= to;
-      const amountMatches = Number.isFinite(amount) && Math.abs(amount - target.stake) <= 0.02;
+      const amountMatches = Number.isFinite(amount) && Math.abs(amount - target.stake) <= Math.max(0.05, target.stake * 0.05);
       return appMatches && timeMatches && amountMatches && symbolMatches && directionMatches;
     });
 
