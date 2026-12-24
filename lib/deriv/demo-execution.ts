@@ -271,19 +271,26 @@ async function executeOAuthDemoOrder(target: TargetAccount, signal: TradeSignal)
   try {
     await waitForSocketOpen(socket);
 
+    const {
+      symbol: _storedSymbol,
+      contract_type: _storedContractType,
+      ...proposalParameters
+    } = signal.contractParameters;
     const proposalResponse: any = await requestSocket(socket, {
       proposal: 1,
-      amount: target.stake,
-      basis: 'stake',
-      ...signal.contractParameters,
+      ...proposalParameters,
       amount: target.stake,
       basis: 'stake',
       contract_type: signal.contractType,
       currency: target.currency,
-      ...(signal.contractParameters.duration !== undefined || signal.duration > 0 ? { duration: signal.contractParameters.duration ?? signal.duration } : {}),
-      ...(signal.contractParameters.duration_unit || signal.durationUnit ? { duration_unit: signal.contractParameters.duration_unit ?? signal.durationUnit } : {}),
+      ...(signal.contractParameters.duration !== undefined || signal.duration > 0
+        ? { duration: signal.contractParameters.duration ?? signal.duration }
+        : {}),
+      ...(signal.contractParameters.duration_unit || signal.durationUnit
+        ? { duration_unit: signal.contractParameters.duration_unit ?? signal.durationUnit }
+        : {}),
       underlying_symbol: signal.symbol,
-    }, 1);
+    }, 1);1);
 
     const proposal = proposalResponse.proposal;
     if (!proposal?.id || !Number.isFinite(Number(proposal.ask_price))) {
