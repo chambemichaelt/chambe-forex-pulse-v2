@@ -14,11 +14,11 @@ import {
 } from '@/lib/registration';
 
 const CLIENT_ID =
-  process.env.NEXT_PUBLIC_DERIV_APP_ID || '34y4evMto90zbbhkjKj2Rz';
+  process.env.DERIV_APP_ID || process.env.NEXT_PUBLIC_DERIV_APP_ID || '34yYmvMto90OabbxhKj2Rz';
 
 const APP_URL =
   process.env.NEXT_PUBLIC_APP_URL ||
-  'https://chambe-forex-pulse-v2.vercel.app';
+  'https://chambe-forex-pulse-v2-dsk7.vercel.app';
 
 const REDIRECT_URI =
   process.env.NEXT_PUBLIC_DERIV_REDIRECT_URI ||
@@ -208,6 +208,13 @@ export async function GET(request: Request) {
       );
     }
 
+    const linkedUser = await getForexPulseUser(registeredUserId);
+    const accountEmail = account.email || linkedUser?.email;
+
+    if (!accountEmail) {
+      throw new Error('The connected Deriv account could not be linked to a Forex Pulse email.');
+    }
+
     /*
      * Activate self-service broadcaster/follower profiles.
      */
@@ -222,25 +229,23 @@ export async function GET(request: Request) {
      */
     await registerFollowerAccount({
       userId: registeredUserId,
-      email: account.email,
+      email: accountEmail,
       loginId: account.loginId,
       accountId: account.accountId,
       accessToken,
-      refreshToken: tokenData.refresh_token,
-      scopes: ['trade', 'application_read'],
+      scopes: ['trade', 'account_manage'],
       role,
     });
 
     const sessionId = await createSession({
       role,
       id: registeredUserId,
-      email: account.email,
+      email: accountEmail,
       balance: account.balance,
       currency: account.currency,
       accountId: account.accountId,
       token: accessToken,
       loginId: account.loginId,
-      refreshToken: tokenData.refresh_token,
     });
 
     const response = NextResponse.redirect(APP_URL);
