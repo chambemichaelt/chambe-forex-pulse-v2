@@ -41,6 +41,20 @@ type LinkedAccount = {
   maxDailyStake: number;
 };
 
+type ExecutionOrder = {
+  runId: string;
+  signalId: string;
+  symbol: string;
+  direction: TradeDirection;
+  accountId: string;
+  currency: string;
+  stake: number;
+  status: string;
+  contractId: number | null;
+  errorMessage: string | null;
+  createdAt: string;
+};
+
 type LinkedFollower = {
   id: string;
   userId: string;
@@ -86,6 +100,7 @@ export function TradeDashboard() {
   const [actionMessage, setActionMessage] = useState('');
   const [executingDemo, setExecutingDemo] = useState(false);
   const [executionMessage, setExecutionMessage] = useState('');
+  const [executionOrders, setExecutionOrders] = useState<ExecutionOrder[]>([]);
 
   useEffect(() => {
     // Check authentication and load the Forex Pulse role.
@@ -173,6 +188,25 @@ export function TradeDashboard() {
     };
     loadAccounts();
     const interval = setInterval(loadAccounts, 15000);
+    return () => clearInterval(interval);
+  }, [loggedIn]);
+
+  useEffect(() => {
+    if (!loggedIn) {
+      setExecutionOrders([]);
+      return;
+    }
+    const loadExecutions = async () => {
+      try {
+        const response = await fetch('/api/trade/executions', { cache: 'no-store' });
+        const data = await response.json();
+        setExecutionOrders(response.ok ? data.executions ?? [] : []);
+      } catch {
+        setExecutionOrders([]);
+      }
+    };
+    loadExecutions();
+    const interval = setInterval(loadExecutions, 15000);
     return () => clearInterval(interval);
   }, [loggedIn]);
 
@@ -484,6 +518,25 @@ export function TradeDashboard() {
                         </div>
                       </div>
                     ))}
+                  </div>
+                </div>
+
+                <div className="feed-block">
+                  <h4>Recent demo executions</h4>
+                  <div className="feed-list">
+                    {executionOrders.slice(0, 10).map((order) => (
+                      <div key={`${order.runId}:${order.accountId}`} className="feed-item">
+                        <div>
+                          <div className="feed-symbol">{order.symbol} · {order.direction}</div>
+                          <div className="feed-meta">{order.accountId} · {order.stake} {order.currency} · {new Date(order.createdAt).toLocaleString()}</div>
+                          <div className="feed-meta">{order.errorMessage || (order.contractId ? `Contract #${order.contractId}` : 'No contract ID')}</div>
+                        </div>
+                        <div className="feed-side">
+                          <div>{order.status.toUpperCase()}</div>
+                        </div>
+                      </div>
+                    ))}
+                    {executionOrders.length === 0 ? <div className="feed-meta">No demo execution history yet.</div> : null}
                   </div>
                 </div>
               </div>
