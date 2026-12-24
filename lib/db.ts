@@ -1,7 +1,6 @@
 /**
- * Shared in-memory persistence layer for followers, trades, and commissions.
- * This keeps the app working without an external database while staying organized
- * for a future move to PostgreSQL / Redis.
+ * Durable Neon PostgreSQL persistence for Forex Pulse users, Deriv accounts,
+ * broadcaster relationships, sessions, trades, and commissions.
  */
 
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
@@ -532,7 +531,6 @@ export async function registerFollowerAccount(input: {
     )
     ON CONFLICT (account_id)
     DO UPDATE SET
-      user_id = EXCLUDED.user_id,
       role = EXCLUDED.role,
       email = EXCLUDED.email,
       login_id = EXCLUDED.login_id,
@@ -542,6 +540,7 @@ export async function registerFollowerAccount(input: {
       scopes = EXCLUDED.scopes,
       status = 'active',
       updated_at = EXCLUDED.updated_at
+    WHERE deriv_accounts.user_id = EXCLUDED.user_id
     RETURNING
       id,
       user_id,
@@ -559,6 +558,9 @@ export async function registerFollowerAccount(input: {
   `;
 
   const row = rows[0];
+  if (!row) {
+    throw new Error('This Deriv account is already linked to another Forex Pulse profile.');
+  }
 
   return {
     role: row.role,
