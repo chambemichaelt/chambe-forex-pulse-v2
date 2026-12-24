@@ -45,7 +45,7 @@ type ExecutionOrder = {
   runId: string;
   signalId: string;
   symbol: string;
-  direction: TradeDirection;
+  direction: TradeContractType;
   accountId: string;
   currency: string;
   stake: number;
