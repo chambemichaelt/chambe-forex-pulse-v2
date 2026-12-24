@@ -14,7 +14,9 @@ export interface ExecutionRunInput {
   broadcasterUserId: string;
   signalId: string;
   symbol: string;
-  direction: 'CALL' | 'PUT';
+  direction: string;
+  contractType: string;
+  contractParameters: Record<string, unknown>;
   requestedStake: number;
   duration: number;
   durationUnit: 's' | 'm' | 'h' | 'd' | 't';
@@ -131,12 +133,12 @@ export async function createExecutionRun(input: ExecutionRunInput): Promise<{
   const rows = await sql`
     INSERT INTO execution_runs (
       id, broadcaster_user_id, signal_id, symbol, direction,
-      requested_stake, duration, duration_unit, status, created_at
+      contract_type, contract_parameters, requested_stake, duration, duration_unit, status, created_at
     )
     VALUES (
       ${id}, ${input.broadcasterUserId}, ${input.signalId}, ${input.symbol},
-      ${input.direction}, ${input.requestedStake}, ${input.duration},
-      ${input.durationUnit}, 'processing', NOW()
+      ${input.direction}, ${input.contractType}, ${JSON.stringify(input.contractParameters)}::jsonb,
+      ${input.requestedStake}, ${input.duration}, ${input.durationUnit}, 'processing', NOW()
     )
     ON CONFLICT (broadcaster_user_id, signal_id) DO NOTHING
     RETURNING id, status
@@ -489,7 +491,8 @@ export async function getPendingExecutionOrdersForUser(
       eo.created_at,
       er.signal_id,
       er.symbol,
-      er.direction,
+      er.contract_type,
+      er.contract_parameters,
       er.duration,
       er.duration_unit
     FROM execution_orders eo
@@ -517,7 +520,8 @@ export async function getPendingExecutionOrdersForUser(
     createdAt: new Date(row.created_at).toISOString(),
     signalId: row.signal_id,
     symbol: row.symbol,
-    direction: row.direction as 'CALL' | 'PUT',
+    contractType: row.contract_type || row.direction,
+    contractParameters: row.contract_parameters ?? {},
     duration: Number(row.duration),
     durationUnit: row.duration_unit as 's' | 'm' | 'h' | 'd' | 't',
   }));
