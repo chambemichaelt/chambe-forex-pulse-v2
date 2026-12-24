@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
       DATABASE_URL: postgresql://ci:ci@localhost:5432/forexpulse
       DERIV_TOKEN_SECRET: ci-only-secret-value-with-at-least-32-characters
       DERIV_APP_ID: ci-deriv-app-id
@@ -39,7 +40,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add package.json package-lock.json
             git commit -m "Upgrade Next.js and React security baseline [skip ci]"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+            git push origin "HEAD:refs/heads/${TARGET_BRANCH}"
           fi
       - name: TypeScript check
         run: npm run typecheck
