@@ -216,6 +216,61 @@ export async function createForexPulseUser(input: {
   };
 }
 
+export async function ensureOwnerUser(input: {
+  email: string;
+  name: string;
+}): Promise<ForexPulseUser> {
+  const normalizedEmail = input.email.trim().toLowerCase();
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+    throw new Error('OWNER_EMAIL must be a valid email address.');
+  }
+
+  const existing = await getForexPulseUserByEmail(normalizedEmail);
+  if (existing) {
+    const rows = await sql`
+      UPDATE forex_pulse_users
+      SET role = 'owner', status = 'active', updated_at = NOW()
+      WHERE id = ${existing.id}
+      RETURNING id, forex_pulse_id, email, name, role, status, created_at, updated_at
+    `;
+    const row = rows[0];
+    return {
+      id: row.id,
+      forexPulseId: row.forex_pulse_id,
+      email: row.email,
+      name: row.name,
+      role: row.role,
+      status: row.status,
+      createdAt: new Date(row.created_at).toISOString(),
+      updatedAt: new Date(row.updated_at).toISOString(),
+    };
+  }
+
+  const id = `user_${Date.now()}_${randomBytes(8).toString('hex')}`;
+  const forexPulseId = await generateForexPulseId();
+  const rows = await sql`
+    INSERT INTO forex_pulse_users (
+      id, forex_pulse_id, email, name, role, status, created_at, updated_at
+    )
+    VALUES (
+      ${id}, ${forexPulseId}, ${normalizedEmail}, ${input.name.trim() || 'Forex Pulse Owner'},
+      'owner', 'active', NOW(), NOW()
+    )
+    RETURNING id, forex_pulse_id, email, name, role, status, created_at, updated_at
+  `;
+  const row = rows[0];
+  return {
+    id: row.id,
+    forexPulseId: row.forex_pulse_id,
+    email: row.email,
+    name: row.name,
+    role: row.role,
+    status: row.status,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+  };
+}
+
 export async function getForexPulseUser(
   id: string
 ): Promise<ForexPulseUser | null> {
