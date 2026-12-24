@@ -140,7 +140,7 @@ export async function PATCH(req: Request) {
       );
     }
 
-    let updated;
+    let updated: Awaited<ReturnType<typeof updateFollowerStatus>>;
     if (authorization.user.role === 'owner') {
       updated = await updateFollowerStatus(
         followerId,
