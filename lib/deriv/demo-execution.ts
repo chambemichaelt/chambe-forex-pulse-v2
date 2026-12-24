@@ -231,7 +231,7 @@ async function executePatBulkDemoOrders(
             body: JSON.stringify({
               contract_parameters: {
                 contract_type: signal.direction,
-                underlying_symbol: signal.symbol,
+                symbol: signal.symbol,
                 currency: batch[0].currency,
                 amount: batch[0].stake,
                 basis: 'stake',
