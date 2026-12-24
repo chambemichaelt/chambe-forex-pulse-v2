@@ -307,7 +307,7 @@ export function TradeDashboard() {
           </div>
 
           <div className="header-actions">
-            <div className="badge pill-success">3% commission on close</div>
+            <div className="badge pill-success">Live execution off · 3% fee configured</div>
           </div>
         </header>
 
@@ -348,6 +348,7 @@ export function TradeDashboard() {
                   <button
                     key={item}
                     className={mode === item ? 'mode-button active' : 'mode-button'}
+                    disabled={item === 'broadcast'}
                     onClick={() => setMode(item)}
                   >
                     {item === 'broadcast'
@@ -488,8 +489,8 @@ export function TradeDashboard() {
                 <div className="glass-card panel">
                   <h3>Commission rules</h3>
                   <ul className="rules-list">
-                    <li>3% commission charged on closed positions</li>
-                    <li>Applies to follower trade execution</li>
+                    <li>3% fee configured; not active while live execution is disabled</li>
+                    <li>Will apply only after verified follower execution</li>
                     <li>Independent follower trades still tracked</li>
                     <li>Master trade feed broadcasts to all followers</li>
                   </ul>
