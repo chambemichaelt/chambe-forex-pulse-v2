@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createSession } from '@/lib/session';
-import { getDerivAccountInfo } from '@/lib/deriv/account';
+import { getDerivAccountsInfo } from '@/lib/deriv/account';
 import {
   activateForexPulseUser,
   getForexPulseUser,
@@ -115,15 +115,17 @@ export async function GET(request: Request) {
      * OAuth is successfully completed.
      * Retrieve the real Deriv account information.
      */
-    const account = await getDerivAccountInfo(accessToken);
+    const accounts = await getDerivAccountsInfo(accessToken);
+    const ownerAccountId = process.env.OWNER_DERIV_ACCOUNT_ID?.trim();
+    const account =
+      accounts.find((item) => ownerAccountId && item.accountId === ownerAccountId) ||
+      accounts.find((item) => item.status === 'active') ||
+      accounts[0];
 
     /*
      * Owner is always determined independently from self-service
      * registration. A normal registration can never create an Owner.
      */
-    const ownerAccountId =
-      process.env.OWNER_DERIV_ACCOUNT_ID?.trim();
-
     const isOwner =
       Boolean(ownerAccountId) &&
       account.accountId === ownerAccountId;
@@ -227,15 +229,20 @@ export async function GET(request: Request) {
      * The access token is encrypted before storage and is never
      * returned to the browser.
      */
-    await registerFollowerAccount({
-      userId: registeredUserId,
-      email: accountEmail,
-      loginId: account.loginId,
-      accountId: account.accountId,
-      accessToken,
-      scopes: ['trade', 'account_manage'],
-      role,
-    });
+    const connectableAccounts = accounts.filter((item) => item.status === 'active');
+    const accountsToRegister = connectableAccounts.length > 0 ? connectableAccounts : [account];
+
+    for (const linkedAccount of accountsToRegister) {
+      await registerFollowerAccount({
+        userId: registeredUserId,
+        email: accountEmail,
+        loginId: linkedAccount.loginId,
+        accountId: linkedAccount.accountId,
+        accessToken,
+        scopes: ['trade', 'account_manage'],
+        role,
+      });
+    }
 
     const sessionId = await createSession({
       role,
