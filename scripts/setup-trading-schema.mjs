@@ -139,8 +139,18 @@ await sql`CREATE INDEX IF NOT EXISTS idx_bf_broadcaster ON broadcaster_followers
 await sql`CREATE INDEX IF NOT EXISTS idx_bf_follower ON broadcaster_followers(follower_user_id)`;
 await sql`CREATE INDEX IF NOT EXISTS idx_trades_created ON trades(created_at DESC)`;
 await sql`CREATE INDEX IF NOT EXISTS idx_commissions_created ON commissions(created_at DESC)`;
+await sql`
+CREATE TABLE IF NOT EXISTS execution_daily_usage (
+  deriv_account_id TEXT NOT NULL REFERENCES deriv_accounts(account_id) ON DELETE CASCADE,
+  usage_date DATE NOT NULL,
+  reserved_stake NUMERIC NOT NULL DEFAULT 0 CHECK (reserved_stake >= 0),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (deriv_account_id, usage_date)
+)`;
+
 await sql`CREATE INDEX IF NOT EXISTS idx_exec_settings_user ON account_execution_settings(user_id)`;
 await sql`CREATE INDEX IF NOT EXISTS idx_exec_orders_account_date ON execution_orders(deriv_account_id, created_at DESC)`;
 await sql`CREATE INDEX IF NOT EXISTS idx_exec_orders_run ON execution_orders(run_id)`;
+await sql`CREATE INDEX IF NOT EXISTS idx_exec_usage_date ON execution_daily_usage(usage_date)`;
 
 console.log('Forex Pulse database schema is ready.');
