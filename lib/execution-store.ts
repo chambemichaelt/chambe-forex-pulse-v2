@@ -193,15 +193,53 @@ export async function updateExecutionOrder(input: {
   `;
 }
 
+function getHarareUsageDate(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Harare' }).format(new Date());
+}
+
 export async function getAccountDailyStake(accountId: string): Promise<number> {
+  const usageDate = getHarareUsageDate();
   const rows = await sql`
-    SELECT COALESCE(SUM(stake), 0)::float8 AS total
-    FROM execution_orders
+    SELECT COALESCE(reserved_stake, 0)::float8 AS total
+    FROM execution_daily_usage
     WHERE deriv_account_id = ${accountId}
-      AND created_at >= DATE_TRUNC('day', NOW())
-      AND status IN ('pending','open','closed')
+      AND usage_date = ${usageDate}::date
+    LIMIT 1
   `;
   return Number(rows[0]?.total ?? 0);
+}
+
+export async function reserveDailyStake(
+  accountId: string,
+  stake: number,
+  dailyCap: number
+): Promise<boolean> {
+  const usageDate = getHarareUsageDate();
+  const rows = await sql`
+    INSERT INTO execution_daily_usage (
+      deriv_account_id, usage_date, reserved_stake, updated_at
+    )
+    SELECT ${accountId}, ${usageDate}::date, ${stake}, NOW()
+    WHERE ${stake} <= ${dailyCap}
+    ON CONFLICT (deriv_account_id, usage_date)
+    DO UPDATE SET
+      reserved_stake = execution_daily_usage.reserved_stake + EXCLUDED.reserved_stake,
+      updated_at = NOW()
+    WHERE execution_daily_usage.reserved_stake + EXCLUDED.reserved_stake <= ${dailyCap}
+    RETURNING reserved_stake
+  `;
+  return rows.length > 0;
+}
+
+export async function releaseDailyStake(accountId: string, stake: number): Promise<void> {
+  const usageDate = getHarareUsageDate();
+  await sql`
+    UPDATE execution_daily_usage
+    SET reserved_stake = GREATEST(0, reserved_stake - ${stake}),
+        updated_at = NOW()
+    WHERE deriv_account_id = ${accountId}
+      AND usage_date = ${usageDate}::date
+  `;
 }
 
 export async function finalizeExecutionRun(runId: string): Promise<string> {
