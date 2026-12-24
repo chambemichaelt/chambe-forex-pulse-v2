@@ -617,6 +617,8 @@ export async function executeDemoSignal(
     signalId: signal.signalId,
     symbol: signal.symbol,
     direction: signal.contractType,
+    contractType: signal.contractType,
+    contractParameters: signal.contractParameters,
     requestedStake: signal.stake,
     duration: signal.duration,
     durationUnit: signal.durationUnit,
@@ -712,7 +714,7 @@ export async function reconcileDemoExecutions(
     const signal: TradeSignal = {
       signalId: order.signalId,
       symbol: order.symbol,
-      direction: order.contractType,
+      contractType: order.contractType,
       stake: order.stake,
       duration: order.duration,
       durationUnit: order.durationUnit,
