@@ -13,6 +13,7 @@ import {
   getExecutionOrders,
   getOpenExecutionCounts,
   getOpenExecutionOrdersForUser,
+  getPendingExecutionOrdersForUser,
   updateExecutionOrder,
 } from '@/lib/execution-store';
 
@@ -33,8 +34,10 @@ type TradeSignal = {
   durationUnit: 's' | 'm' | 'h' | 'd' | 't';
 };
 
+type AccountConnection = Pick<FollowerAccount, 'userId' | 'accountId' | 'accessToken' | 'connectionType' | 'tokenExpiresAt'>;
+
 type TargetAccount = {
-  account: FollowerAccount;
+  account: AccountConnection;
   currency: string;
   accountType: string;
   stake: number;
@@ -683,13 +686,73 @@ export async function reconcileDemoExecutions(
   userId: string,
   role: 'owner' | 'broadcaster' | 'follower'
 ) {
+  const pendingOrders = await getPendingExecutionOrdersForUser(userId, role);
+  const pendingResults = await mapWithConcurrency(pendingOrders, 20, async (order) => {
+    const target: TargetAccount = {
+      account: {
+        userId: order.userId,
+        accountId: order.accountId,
+        accessToken: order.accessToken,
+        connectionType: order.connectionType,
+        tokenExpiresAt: null,
+      },
+      currency: order.currency,
+      accountType: 'demo',
+      stake: order.stake,
+      dailyCap: 5,
+    };
+    const signal: TradeSignal = {
+      signalId: order.signalId,
+      symbol: order.symbol,
+      direction: order.direction,
+      stake: order.stake,
+      duration: order.duration,
+      durationUnit: order.durationUnit,
+    };
+    const recovery = await recoverPurchaseFromStatement(
+      target,
+      signal,
+      Date.parse(order.createdAt)
+    );
+    if (recovery.kind === 'found') {
+      await updateExecutionOrder({
+        runId: order.runId,
+        accountId: order.accountId,
+        status: 'open',
+        contractId: recovery.contractId,
+        transactionId: recovery.transactionId,
+        buyPrice: recovery.buyPrice,
+      });
+      return { accountId: order.accountId, checked: 1, recovered: 1, closed: 0, error: null };
+    }
+    if (recovery.kind === 'not_found') {
+      await updateExecutionOrder({
+        runId: order.runId,
+        accountId: order.accountId,
+        status: 'failed',
+        errorCode: 'PURCHASE_NOT_FOUND',
+        errorMessage: 'Deriv statement confirms no purchase was recorded.',
+      });
+      await releaseDailyStake(order.accountId, order.stake);
+      return { accountId: order.accountId, checked: 1, recovered: 0, closed: 0, error: null };
+    }
+    await updateExecutionOrder({
+      runId: order.runId,
+      accountId: order.accountId,
+      status: 'pending',
+      errorCode: 'EXECUTION_UNCERTAIN',
+      errorMessage: recovery.message,
+    });
+    return { accountId: order.accountId, checked: 1, recovered: 0, closed: 0, error: recovery.message };
+  });
+
   const openOrders = await getOpenExecutionOrdersForUser(userId, role);
   const grouped = new Map<string, typeof openOrders>();
   for (const order of openOrders) {
     grouped.set(order.accountId, [...(grouped.get(order.accountId) || []), order]);
   }
 
-  const results = await mapWithConcurrency(
+  const openResults = await mapWithConcurrency(
     Array.from(grouped.entries()),
     20,
     async ([accountId, orders]) => {
@@ -741,8 +804,10 @@ export async function reconcileDemoExecutions(
   );
 
   return {
-    checked: results.reduce((sum, item) => sum + item.checked, 0),
-    closed: results.reduce((sum, item) => sum + item.closed, 0),
-    accounts: results,
+    checked: pendingResults.reduce((sum, item) => sum + item.checked, 0) +
+      openResults.reduce((sum, item) => sum + item.checked, 0),
+    recovered: pendingResults.reduce((sum, item) => sum + item.recovered, 0),
+    closed: openResults.reduce((sum, item) => sum + item.closed, 0),
+    accounts: [...pendingResults, ...openResults],
   };
 }
