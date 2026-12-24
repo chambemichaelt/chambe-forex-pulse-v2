@@ -31,6 +31,9 @@ export async function GET() {
 
     return NextResponse.json({
       ok: true,
+      ...summary,
+      openTrades: trades.filter((trade) => trade.status === 'open').length,
+      commissionRate: summary.rate,
       summary,
       commissions,
       trades,
