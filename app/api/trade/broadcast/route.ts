@@ -54,6 +54,38 @@ export async function POST(request: Request) {
     for (const key of allowedParameters) {
       if (rawParameters[key] !== undefined) contractParameters[key] = rawParameters[key];
     }
+    for (const key of ['barrier', 'barrier2']) {
+      if (contractParameters[key] !== undefined) {
+        const value = String(contractParameters[key]);
+        if (!/^[+-]?[0-9]+\\.?[0-9]*$/.test(value) || value.length > 20) {
+          return NextResponse.json({ error: `${key} must be a numeric Deriv barrier.` }, { status: 400 });
+        }
+        contractParameters[key] = value;
+      }
+    }
+    for (const key of ['multiplier', 'growth_rate', 'payout_per_point']) {
+      if (contractParameters[key] !== undefined) {
+        const value = Number(contractParameters[key]);
+        if (!Number.isFinite(value) || value <= 0) {
+          return NextResponse.json({ error: `${key} must be a positive number.` }, { status: 400 });
+        }
+        contractParameters[key] = value;
+      }
+    }
+    if (contractParameters.date_expiry !== undefined) {
+      const expiry = Number(contractParameters.date_expiry);
+      if (!Number.isInteger(expiry) || expiry <= Math.floor(Date.now() / 1000) || expiry > 9999999999) {
+        return NextResponse.json({ error: 'date_expiry must be a future Unix timestamp.' }, { status: 400 });
+      }
+      contractParameters.date_expiry = expiry;
+    }
+    if (contractParameters.selected_tick !== undefined) {
+      const tick = Number(contractParameters.selected_tick);
+      if (!Number.isInteger(tick) || tick < 1) {
+        return NextResponse.json({ error: 'selected_tick must be a positive integer.' }, { status: 400 });
+      }
+      contractParameters.selected_tick = tick;
+    }
     if (contractType === 'MULTUP' || contractType === 'MULTDOWN') {
       const multiplier = Number(contractParameters.multiplier);
       if (!Number.isFinite(multiplier) || multiplier <= 0) {
@@ -72,7 +104,7 @@ export async function POST(request: Request) {
       }
     }
     if (contractParameters.cancellation !== undefined &&
-        !/^\\w+$/.test(String(contractParameters.cancellation))) {
+        !/^\w+$/.test(String(contractParameters.cancellation))) {
       return NextResponse.json({ error: 'Invalid cancellation setting.' }, { status: 400 });
     }
     contractParameters.contract_type = contractType;
