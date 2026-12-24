@@ -35,6 +35,7 @@ type LinkedAccount = {
   connectionType: 'oauth' | 'pat';
   scopes: string[];
   status: 'active' | 'paused' | 'inactive';
+  selected: boolean;
 };
 
 type LinkedFollower = {
@@ -199,10 +200,46 @@ export function TradeDashboard() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Unable to disconnect account');
+      const remaining = accounts.filter((account) => account.accountId !== accountId && account.status === 'active');
       setAccounts((current) => current.filter((account) => account.accountId !== accountId));
+      if (currentUser?.accountId === accountId) {
+        if (remaining[0]) {
+          const selectResponse = await fetch('/api/deriv/select-account', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ accountId: remaining[0].accountId }),
+          });
+          if (!selectResponse.ok) {
+            await fetch('/api/auth/logout', { method: 'POST' });
+            window.location.href = '/';
+            return;
+          }
+          window.location.reload();
+          return;
+        }
+        await fetch('/api/auth/logout', { method: 'POST' });
+        window.location.href = '/';
+        return;
+      }
       setActionMessage(`Deriv account ${accountId} disconnected.`);
     } catch (error) {
       setActionMessage(error instanceof Error ? error.message : 'Unable to disconnect account');
+    }
+  };
+
+  const selectAccount = async (accountId: string) => {
+    setActionMessage('');
+    try {
+      const response = await fetch('/api/deriv/select-account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to select account');
+      window.location.reload();
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : 'Unable to select account');
     }
   };
 
@@ -403,11 +440,14 @@ export function TradeDashboard() {
                         <div key={account.id} className="feed-item">
                           <div>
                             <div className="feed-symbol">{account.loginId || account.accountId}</div>
-                            <div className="feed-meta">{account.accountId} · {account.connectionType.toUpperCase()} · {account.status}</div>
+                            <div className="feed-meta">{account.accountId} · {account.connectionType.toUpperCase()} · {account.status}{account.selected ? ' · SELECTED' : ''}</div>
                           </div>
-                          <button className="mode-button" onClick={() => disconnectAccount(account.accountId)}>
-                            Disconnect
-                          </button>
+                          <div className="mode-switches">
+                            {!account.selected && account.status === 'active' ? (
+                              <button className="mode-button" onClick={() => selectAccount(account.accountId)}>Use</button>
+                            ) : null}
+                            <button className="mode-button" onClick={() => disconnectAccount(account.accountId)}>Disconnect</button>
+                          </div>
                         </div>
                       ))}
                     </div>
