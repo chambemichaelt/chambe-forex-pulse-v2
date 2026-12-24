@@ -392,6 +392,15 @@ export async function executeDemoSignal(
   const openCounts = await getOpenExecutionCounts(uniqueAccounts.map((account) => account.accountId));
 
   for (const account of uniqueAccounts) {
+    if (
+      account.connectionType === 'oauth' &&
+      account.tokenExpiresAt &&
+      Date.parse(account.tokenExpiresAt) <= Date.now() + 60_000
+    ) {
+      skipped.push({ accountId: account.accountId, reason: 'Deriv OAuth token has expired or is about to expire. Reconnect this customer account.' });
+      continue;
+    }
+
     const settings = settingsByAccount.get(account.accountId);
     if (!settings?.copyEnabled) {
       skipped.push({ accountId: account.accountId, reason: 'Customer has not enabled demo copy trading.' });
