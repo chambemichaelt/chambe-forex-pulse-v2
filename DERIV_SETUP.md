@@ -62,7 +62,8 @@ The Preview environment has the demo execution switch enabled; Production and De
 - The app verifies the account is demo before submission and rejects a WebSocket URL that points to the real endpoint.
 - Default cap: 1.00 account-currency unit per trade, 5.00 account-currency units reserved per Harare calendar day, and one open Forex Pulse-managed contract per account.
 - Unique signal IDs prevent duplicate submissions. Failed orders release daily stake reservations.
-- The dashboard reconciles contract status approximately once per minute.
+- If a purchase response is lost, the app checks the Deriv account statement against app ID, amount, symbol, direction, and time before deciding whether the order exists. Unresolved results remain pending and block further orders for that account; the engine never blindly retries.
+- The dashboard reconciles pending purchases and contract status approximately once per minute.
 
 The daily stake cap is not a guaranteed loss limit and does not include trades placed outside Forex Pulse. Commission settlement and real-money execution remain separate, disabled work.
 
