@@ -102,9 +102,11 @@ CREATE TABLE IF NOT EXISTS execution_runs (
   broadcaster_user_id TEXT NOT NULL REFERENCES forex_pulse_users(id) ON DELETE CASCADE,
   signal_id TEXT NOT NULL,
   symbol TEXT NOT NULL,
-  direction TEXT NOT NULL CHECK (direction IN ('CALL','PUT')),
+  direction TEXT NOT NULL,
+  contract_type TEXT NOT NULL,
+  contract_parameters JSONB NOT NULL DEFAULT '{}'::jsonb,
   requested_stake NUMERIC NOT NULL CHECK (requested_stake > 0),
-  duration INTEGER NOT NULL CHECK (duration > 0),
+  duration INTEGER NOT NULL DEFAULT 0 CHECK (duration >= 0),
   duration_unit TEXT NOT NULL CHECK (duration_unit IN ('s','m','h','d','t')),
   status TEXT NOT NULL CHECK (status IN ('processing','completed','partial','failed')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -131,6 +133,15 @@ CREATE TABLE IF NOT EXISTS execution_orders (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (run_id, deriv_account_id)
 )`;
+
+await sql`ALTER TABLE execution_runs ADD COLUMN IF NOT EXISTS contract_type TEXT`;
+await sql`ALTER TABLE execution_runs ADD COLUMN IF NOT EXISTS contract_parameters JSONB NOT NULL DEFAULT '{}'::jsonb`;
+await sql`UPDATE execution_runs SET contract_type = direction WHERE contract_type IS NULL`;
+await sql`ALTER TABLE execution_runs ALTER COLUMN contract_type SET NOT NULL`;
+await sql`ALTER TABLE execution_runs DROP CONSTRAINT IF EXISTS execution_runs_direction_check`;
+await sql`ALTER TABLE execution_runs DROP CONSTRAINT IF EXISTS execution_runs_duration_check`;
+await sql`ALTER TABLE execution_runs DROP CONSTRAINT IF EXISTS execution_runs_duration_nonnegative_check`;
+await sql`ALTER TABLE execution_runs ADD CONSTRAINT execution_runs_duration_nonnegative_check CHECK (duration >= 0)`;
 
 await sql`CREATE INDEX IF NOT EXISTS idx_deriv_accounts_user ON deriv_accounts(user_id)`;
 await sql`CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`;
