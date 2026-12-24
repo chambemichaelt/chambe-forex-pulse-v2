@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getSession } from '@/lib/session';
 import { getUserDerivAccounts, deleteUserDerivAccount } from '@/lib/db';
+import { getUserExecutionSettings } from '@/lib/execution-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +17,8 @@ export async function GET() {
     const user = session.user;
 
     const accounts = await getUserDerivAccounts(user.id);
+    const executionSettings = await getUserExecutionSettings(user.id, accounts.map((account) => account.accountId));
+    const settingsByAccount = new Map(executionSettings.map((setting) => [setting.accountId, setting]));
     return NextResponse.json({
       ok: true,
       accounts: accounts.map((account) => ({
@@ -26,6 +29,9 @@ export async function GET() {
         scopes: account.scopes,
         status: account.status,
         selected: account.accountId === user.accountId,
+        copyEnabled: settingsByAccount.get(account.accountId)?.copyEnabled ?? false,
+        maxStake: settingsByAccount.get(account.accountId)?.maxStake ?? 1,
+        maxDailyStake: settingsByAccount.get(account.accountId)?.maxDailyStake ?? 5,
         createdAt: account.createdAt,
         updatedAt: account.updatedAt,
       })),
