@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getSession } from '@/lib/session';
-import { getFollowerAccounts } from '@/lib/db';
+import { getFollowerAccounts, getBroadcasterFollowers } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +35,9 @@ export async function GET() {
       );
     }
 
-    const followers = await getFollowerAccounts();
+    const followers = role === 'owner'
+      ? await getFollowerAccounts()
+      : await getBroadcasterFollowers(session.user.id);
 
     const safeFollowers = followers.map((follower) => ({
       id: follower.id,
