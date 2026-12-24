@@ -6,7 +6,7 @@ OAuth customer connection:
 - App name: Chambe Forex Pulse
 - App ID: 34yYmvMto9OabbxhKj2Rz
 - Callback: https://chambe-forex-pulse-v2-dsk7.vercel.app/api/deriv/callback
-- Scopes: trade, account_manage
+- Scope requested by the login flow: trade
 
 PAT application:
 - App ID: 34BUeZOMUdRe2DRWNrGkt
