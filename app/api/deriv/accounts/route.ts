@@ -24,6 +24,7 @@ export async function GET() {
         connectionType: account.connectionType,
         scopes: account.scopes,
         status: account.status,
+        selected: account.accountId === session.user.accountId,
         createdAt: account.createdAt,
         updatedAt: account.updatedAt,
       })),
