@@ -83,6 +83,55 @@ CREATE TABLE IF NOT EXISTS commissions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 )`;
 
+await sql`
+CREATE TABLE IF NOT EXISTS account_execution_settings (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES forex_pulse_users(id) ON DELETE CASCADE,
+  deriv_account_id TEXT NOT NULL UNIQUE REFERENCES deriv_accounts(account_id) ON DELETE CASCADE,
+  copy_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  max_stake NUMERIC NOT NULL DEFAULT 1 CHECK (max_stake > 0 AND max_stake <= 1),
+  max_daily_stake NUMERIC NOT NULL DEFAULT 5 CHECK (max_daily_stake > 0 AND max_daily_stake <= 5),
+  allow_live BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+)`;
+
+await sql`
+CREATE TABLE IF NOT EXISTS execution_runs (
+  id TEXT PRIMARY KEY,
+  broadcaster_user_id TEXT NOT NULL REFERENCES forex_pulse_users(id) ON DELETE CASCADE,
+  signal_id TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  direction TEXT NOT NULL CHECK (direction IN ('CALL','PUT')),
+  requested_stake NUMERIC NOT NULL CHECK (requested_stake > 0),
+  duration INTEGER NOT NULL CHECK (duration > 0),
+  duration_unit TEXT NOT NULL CHECK (duration_unit IN ('s','m','h','d','t')),
+  status TEXT NOT NULL CHECK (status IN ('processing','completed','partial','failed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at TIMESTAMPTZ,
+  UNIQUE (broadcaster_user_id, signal_id)
+)`;
+
+await sql`
+CREATE TABLE IF NOT EXISTS execution_orders (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES execution_runs(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES forex_pulse_users(id) ON DELETE CASCADE,
+  deriv_account_id TEXT NOT NULL REFERENCES deriv_accounts(account_id) ON DELETE CASCADE,
+  connection_type TEXT NOT NULL CHECK (connection_type IN ('oauth','pat')),
+  currency TEXT NOT NULL,
+  stake NUMERIC NOT NULL CHECK (stake > 0),
+  status TEXT NOT NULL CHECK (status IN ('pending','open','closed','failed','rejected')),
+  contract_id BIGINT,
+  transaction_id BIGINT,
+  buy_price NUMERIC,
+  error_code TEXT,
+  error_message TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (run_id, deriv_account_id)
+)`;
+
 await sql`CREATE INDEX IF NOT EXISTS idx_deriv_accounts_user ON deriv_accounts(user_id)`;
 await sql`CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`;
 await sql`CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at)`;
@@ -90,5 +139,8 @@ await sql`CREATE INDEX IF NOT EXISTS idx_bf_broadcaster ON broadcaster_followers
 await sql`CREATE INDEX IF NOT EXISTS idx_bf_follower ON broadcaster_followers(follower_user_id)`;
 await sql`CREATE INDEX IF NOT EXISTS idx_trades_created ON trades(created_at DESC)`;
 await sql`CREATE INDEX IF NOT EXISTS idx_commissions_created ON commissions(created_at DESC)`;
+await sql`CREATE INDEX IF NOT EXISTS idx_exec_settings_user ON account_execution_settings(user_id)`;
+await sql`CREATE INDEX IF NOT EXISTS idx_exec_orders_account_date ON execution_orders(deriv_account_id, created_at DESC)`;
+await sql`CREATE INDEX IF NOT EXISTS idx_exec_orders_run ON execution_orders(run_id)`;
 
 console.log('Forex Pulse database schema is ready.');
