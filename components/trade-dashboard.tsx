@@ -89,7 +89,16 @@ const defaultForm = {
   cancellation: '',
   takeProfit: '',
   stopLoss: '',
+  selectedTick: 1,
 };
+
+type DerivDurationUnit = 's' | 'm' | 'h' | 'd' | 't';
+
+function parseDerivDuration(value?: string): { quantity: number; unit: DerivDurationUnit } | null {
+  const match = value?.trim().match(/^(\\d+)([smhdt])$/i);
+  if (!match) return null;
+  return { quantity: Number(match[1]), unit: match[2].toLowerCase() as DerivDurationUnit };
+}
 
 export type { ConnectionMode };
 
@@ -105,7 +114,7 @@ export function TradeDashboard() {
     commissionRate: 0.03,
   });
   const [form, setForm] = useState(defaultForm);
-  const [contractCatalog, setContractCatalog] = useState<Array<{ contractType: string; category?: string }>>([]);
+  const [contractCatalog, setContractCatalog] = useState<Array<{ contractType: string; category?: string; minDuration?: string; maxDuration?: string; barriers?: number }>>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
@@ -197,12 +206,17 @@ export function TradeDashboard() {
       .then((contracts) => {
         if (cancelled) return;
         setContractCatalog(contracts);
-        setForm((current) => ({
-          ...current,
-          contractType: contracts.some((item: any) => item.contractType === current.contractType)
-            ? current.contractType
-            : (contracts[0]?.contractType || 'CALL'),
-        }));
+        setForm((current) => {
+          const selected = contracts.some((item: any) => item.contractType === current.contractType)
+            ? contracts.find((item: any) => item.contractType === current.contractType)
+            : contracts[0];
+          const minimum = parseDerivDuration(selected?.minDuration);
+          return {
+            ...current,
+            contractType: selected?.contractType || 'CALL',
+            ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}),
+          };
+        });
       })
       .catch(() => {
         if (!cancelled) setContractCatalog([]);
@@ -355,6 +369,7 @@ export function TradeDashboard() {
               ? { multiplier: form.multiplier }
               : {}),
             ...(form.contractType === 'ACCU' ? { growth_rate: form.growthRate } : {}),
+            ...(['TICKHIGH','TICKLOW'].includes(form.contractType) ? { selected_tick: form.selectedTick } : {}),
             ...(form.cancellation ? { cancellation: form.cancellation } : {}),
             ...(form.takeProfit || form.stopLoss
               ? { limit_order: {
@@ -534,7 +549,12 @@ export function TradeDashboard() {
 
                   <label>
                     <span>Contract type {catalogLoading ? '(loading…)' : ''}</span>
-                    <select value={form.contractType} onChange={(event) => setForm({ ...form, contractType: event.target.value })}>
+                    <select value={form.contractType} onChange={(event) => {
+                      const contractType = event.target.value;
+                      const selected = contractCatalog.find((item) => item.contractType === contractType);
+                      const minimum = parseDerivDuration(selected?.minDuration);
+                      setForm({ ...form, contractType, ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}) });
+                    }}>
                       {(contractCatalog.length ? contractCatalog : [
                         { contractType: 'CALL' }, { contractType: 'PUT' },
                         { contractType: 'MULTUP' }, { contractType: 'MULTDOWN' },
@@ -567,6 +587,13 @@ export function TradeDashboard() {
                     </select>
                   </label>
 
+                  {['TICKHIGH','TICKLOW'].includes(form.contractType) ? (
+                    <label>
+                      <span>Selected tick</span>
+                      <input type="number" min="1" step="1" value={form.selectedTick} onChange={(event) => setForm({ ...form, selectedTick: Math.max(1, Number(event.target.value) || 1) })} />
+                    </label>
+                  ) : null}
+
                   {form.contractType === 'MULTUP' || form.contractType === 'MULTDOWN' ? (
                     <label>
                       <span>Multiplier</span>
@@ -581,7 +608,7 @@ export function TradeDashboard() {
                     </label>
                   ) : null}
 
-                  {['VANILLALONGCALL','VANILLALONGPUT','ONETOUCH','NOTOUCH','EXPIRYRANGE','EXPIRYRANGEE','RANGE','ASIAND','ASIANU'].includes(form.contractType) ? (
+                  {['VANILLALONGCALL','VANILLALONGPUT','ONETOUCH','NOTOUCH','EXPIRYRANGE','EXPIRYRANGEE','RANGE','ASIAND','ASIANU','HIGHER','LOWER','DIGITDIFF','DIGITMATCH','DIGITOVER','DIGITUNDER','TURBOSLONG','TURBOSSHORT'].includes(form.contractType) ? (
                     <label>
                       <span>Barrier / strike</span>
                       <input type="text" value={form.barrier} onChange={(event) => setForm({ ...form, barrier: event.target.value })} placeholder="e.g. 1000 or +10" />
