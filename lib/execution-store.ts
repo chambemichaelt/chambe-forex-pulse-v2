@@ -62,7 +62,25 @@ export async function getUserExecutionSettings(
   userId: string,
   accountIds: string[]
 ): Promise<AccountExecutionSettings[]> {
-  return Promise.all(accountIds.map((accountId) => getAccountExecutionSettings(userId, accountId)));
+  if (accountIds.length === 0) return [];
+  const rows = await sql`
+    SELECT deriv_account_id, copy_enabled, max_stake, max_daily_stake
+    FROM account_execution_settings
+    WHERE user_id = ${userId}
+  `;
+  const byAccount = new Map(rows.map((row) => [row.deriv_account_id, row]));
+  return accountIds.map((accountId) => {
+    const row = byAccount.get(accountId);
+    return row
+      ? {
+          accountId,
+          copyEnabled: Boolean(row.copy_enabled),
+          maxStake: Number(row.max_stake),
+          maxDailyStake: Number(row.max_daily_stake),
+          allowLive: false as const,
+        }
+      : { accountId, ...DEFAULT_EXECUTION_SETTINGS };
+  });
 }
 
 export async function saveAccountExecutionSettings(input: {
