@@ -36,6 +36,9 @@ type LinkedAccount = {
   scopes: string[];
   status: 'active' | 'paused' | 'inactive';
   selected: boolean;
+  copyEnabled: boolean;
+  maxStake: number;
+  maxDailyStake: number;
 };
 
 type LinkedFollower = {
@@ -58,9 +61,9 @@ type CurrentUser = {
 };
 
 const defaultForm = {
-  symbol: 'EURUSD',
+  symbol: 'R_100',
   direction: 'CALL' as TradeDirection,
-  amount: 100,
+  amount: 1,
 };
 
 export type { ConnectionMode };
@@ -81,6 +84,8 @@ export function TradeDashboard() {
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
   const [followers, setFollowers] = useState<LinkedFollower[]>([]);
   const [actionMessage, setActionMessage] = useState('');
+  const [executingDemo, setExecutingDemo] = useState(false);
+  const [executionMessage, setExecutionMessage] = useState('');
 
   useEffect(() => {
     // Check authentication and load the Forex Pulse role.
@@ -224,6 +229,58 @@ export function TradeDashboard() {
       setActionMessage(`Deriv account ${accountId} disconnected.`);
     } catch (error) {
       setActionMessage(error instanceof Error ? error.message : 'Unable to disconnect account');
+    }
+  };
+
+  const updateDemoCopy = async (account: LinkedAccount, copyEnabled: boolean) => {
+    setActionMessage('');
+    try {
+      const response = await fetch('/api/deriv/execution-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountId: account.accountId,
+          copyEnabled,
+          maxStake: account.maxStake,
+          maxDailyStake: account.maxDailyStake,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to update demo copy settings');
+      setAccounts((current) => current.map((item) =>
+        item.accountId === account.accountId ? { ...item, copyEnabled } : item
+      ));
+      setActionMessage(`Demo copy ${copyEnabled ? 'enabled' : 'disabled'} for ${account.accountId}.`);
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : 'Unable to update demo copy settings');
+    }
+  };
+
+  const executeDemoSignal = async () => {
+    setExecutingDemo(true);
+    setExecutionMessage('');
+    try {
+      const response = await fetch('/api/trade/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          signalId: crypto.randomUUID(),
+          symbol: form.symbol,
+          direction: form.direction,
+          stake: form.amount,
+          duration: 5,
+          durationUnit: 'm',
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok && !data.orders) throw new Error(data.error || data.message || 'Demo execution failed');
+      const successful = Number(data.executed || 0);
+      const failed = Number(data.failed || 0);
+      setExecutionMessage(`${data.message || 'Demo execution completed'} Successful: ${successful}. Failed: ${failed}. Skipped: ${(data.skipped || []).length}.`);
+    } catch (error) {
+      setExecutionMessage(error instanceof Error ? error.message : 'Demo execution failed');
+    } finally {
+      setExecutingDemo(false);
     }
   };
 
@@ -372,10 +429,13 @@ export function TradeDashboard() {
                   <label>
                     <span>Symbol</span>
                     <select value={form.symbol} onChange={(event) => setForm({ ...form, symbol: event.target.value })}>
-                      <option value="EURUSD">EURUSD</option>
-                      <option value="USDJPY">USDJPY</option>
-                      <option value="GBPUSD">GBPUSD</option>
-                      <option value="XAUUSD">XAUUSD</option>
+                      <option value="R_100">Volatility 100</option>
+                      <option value="R_75">Volatility 75</option>
+                      <option value="1HZ100V">Volatility 100 (1s)</option>
+                      <option value="frxEURUSD">EUR/USD</option>
+                      <option value="frxGBPUSD">GBP/USD</option>
+                      <option value="frxUSDJPY">USD/JPY</option>
+                      <option value="cryBTCUSD">BTC/USD</option>
                     </select>
                   </label>
 
@@ -388,19 +448,20 @@ export function TradeDashboard() {
                   </label>
 
                   <label>
-                    <span>Stake</span>
-                    <input type="number" value={form.amount} onChange={(event) => setForm({ ...form, amount: Number(event.target.value) || 0 })} />
+                    <span>Demo stake</span>
+                    <input type="number" min="0.35" max="1" step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: Math.min(1, Math.max(0.35, Number(event.target.value) || 0.35)) })} />
                   </label>
                 </div>
 
                 {canBroadcast ? (
                   <div>
-                    <button className="success-button full" disabled>
-                      Live trading disabled — demo verification pending
+                    <button className="success-button full" onClick={executeDemoSignal} disabled={executingDemo}>
+                      {executingDemo ? 'Executing demo accounts…' : 'Execute DEMO signal'}
                     </button>
                     <div className="feed-meta">
-                      No orders will be sent from this dashboard until the multi-account execution engine passes demo tests.
+                      Demo accounts only. Real-money accounts are blocked. Each customer must enable demo copy for their own account.
                     </div>
+                    {executionMessage ? <div className="feed-meta">{executionMessage}</div> : null}
                   </div>
                 ) : (
                   <div className="feed-meta">
@@ -444,10 +505,16 @@ export function TradeDashboard() {
                           <div>
                             <div className="feed-symbol">{account.loginId || account.accountId}</div>
                             <div className="feed-meta">{account.accountId} · {account.connectionType.toUpperCase()} · {account.status}{account.selected ? ' · SELECTED' : ''}</div>
+                            <div className="feed-meta">Demo copy: {account.copyEnabled ? 'ON' : 'OFF'} · Max {account.maxStake} · Daily cap {account.maxDailyStake}</div>
                           </div>
                           <div className="mode-switches">
                             {!account.selected && account.status === 'active' ? (
                               <button className="mode-button" onClick={() => selectAccount(account.accountId)}>Use</button>
+                            ) : null}
+                            {account.status === 'active' ? (
+                              <button className="mode-button" onClick={() => updateDemoCopy(account, !account.copyEnabled)}>
+                                {account.copyEnabled ? 'Disable copy' : 'Enable demo copy'}
+                              </button>
                             ) : null}
                             <button className="mode-button" onClick={() => disconnectAccount(account.accountId)}>Disconnect</button>
                           </div>
