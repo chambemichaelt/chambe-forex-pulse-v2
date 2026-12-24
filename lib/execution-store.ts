@@ -489,6 +489,7 @@ export async function getPendingExecutionOrdersForUser(
     INNER JOIN deriv_accounts da ON da.account_id = eo.deriv_account_id
     WHERE eo.status = 'pending'
       AND eo.contract_id IS NULL
+      AND eo.created_at < NOW() - INTERVAL '90 seconds'
       AND (
         ${role} = 'owner'
         OR (${role} = 'broadcaster' AND er.broadcaster_user_id = ${userId})
