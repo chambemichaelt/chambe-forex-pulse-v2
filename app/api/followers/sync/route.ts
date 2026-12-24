@@ -1,77 +1,67 @@
 import { NextResponse } from 'next/server';
-import { decryptToken, getActiveFollowerAccounts, saveTrade, addCommission } from '@/lib/db';
-import { derivClient } from '@/lib/deriv-client';
-import { calculateCommission } from '@/lib/commission';
+import { cookies } from 'next/headers';
+import { getSession } from '@/lib/session';
+import { getBroadcasterFollowers } from '@/lib/db';
 
+/**
+ * Safe follower-routing preflight.
+ *
+ * Live order execution is intentionally disabled in this route until the
+ * current Deriv WebSocket proposal/buy workflow, per-account risk checks,
+ * idempotency, and demo-account acceptance tests are implemented.
+ */
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const symbol = body.symbol ?? 'EURUSD';
-    const direction = body.direction ?? 'CALL';
-    const amount = Number(body.amount ?? 100);
-    const price = Number(body.price ?? 1.09);
+    const cookieStore = await cookies();
+    const sessionId = cookieStore.get('session_id')?.value;
 
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return NextResponse.json({ error: 'Amount must be a positive number' }, { status: 400 });
+    if (!sessionId) {
+      return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     }
 
-    const followers = await getActiveFollowerAccounts();
-    const results: Array<{ followerId: string; success: boolean; contractId?: number; error?: string }> = [];
+    const session = await getSession(sessionId);
+    const user = session?.user;
 
-    for (const follower of followers) {
-      try {
-        const token = decryptToken(follower.accessToken);
-        const response = await derivClient.executeTrade(token, {
-          symbol,
-          contract_type: direction as 'CALL' | 'PUT',
-          amount,
-          duration: 60,
-          duration_unit: 'm',
-          currency: 'USD',
-        });
-
-        const commission = calculateCommission(amount);
-        const tradeRecord = await saveTrade({
-          id: `trade_${Date.now()}_${follower.id}`,
-          symbol,
-          direction: direction as 'CALL' | 'PUT',
-          amount,
-          price,
-          commission,
-          status: 'open',
-          createdAt: new Date().toISOString(),
-          broadcaster: 'Broadcaster',
-          followerCount: followers.length,
-          contractId: response.buy.contract_id,
-          followerId: follower.id,
-        });
-
-        await addCommission({
-          tradeId: tradeRecord.id,
-          followerId: follower.id,
-          amount: commission,
-          rate: 0.03,
-        });
-
-        results.push({
-          followerId: follower.id,
-          success: true,
-          contractId: response.buy.contract_id,
-        });
-      } catch (error) {
-        results.push({
-          followerId: follower.id,
-          success: false,
-          error: error instanceof Error ? error.message : 'Failed to sync follower trade',
-        });
-      }
+    if (!user || !['owner', 'broadcaster'].includes(user.role)) {
+      return NextResponse.json(
+        { error: 'Broadcaster permission required' },
+        { status: 403 }
+      );
     }
 
-    return NextResponse.json({ ok: true, results, followerCount: followers.length });
+    const body = await req.json().catch(() => ({}));
+    if (body.dryRun !== true) {
+      return NextResponse.json(
+        {
+          ok: false,
+          liveExecution: false,
+          error: 'Live trading is disabled. Use dryRun=true to verify the linked follower routing. No orders were sent.',
+        },
+        { status: 423 }
+      );
+    }
+
+    const followers = await getBroadcasterFollowers(user.id);
+    const eligible = followers.filter((account) => account.status === 'active');
+
+    return NextResponse.json({
+      ok: true,
+      dryRun: true,
+      liveExecution: false,
+      broadcasterUserId: user.id,
+      eligibleAccountCount: eligible.length,
+      accounts: eligible.map((account) => ({
+        followerAccountId: account.id,
+        forexPulseUserId: account.userId,
+        derivAccountId: account.accountId,
+        status: account.status,
+      })),
+      message: 'Routing preflight completed. No Deriv orders were sent.',
+    });
   } catch (error) {
-    console.error('Follower sync route failed:', error);
+    console.error('Follower routing preflight failed:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to sync followers' },
+      { error: error instanceof Error ? error.message : 'Follower routing failed' },
       { status: 500 }
     );
   }
