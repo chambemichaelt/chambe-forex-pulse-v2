@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getSession } from '@/lib/session';
 import { getUserDerivAccounts } from '@/lib/db';
+import { getDerivAccountsInfo } from '@/lib/deriv/account';
+import { getPatAccountsInfo } from '@/lib/deriv/pat';
 import {
   getUserExecutionSettings,
   saveAccountExecutionSettings,
@@ -61,6 +63,19 @@ export async function POST(request: Request) {
     const owned = accounts.find((account) => account.accountId === accountId && account.status === 'active');
     if (!owned) {
       return NextResponse.json({ error: 'That active Deriv account is not linked to your Forex Pulse profile.' }, { status: 404 });
+    }
+
+    if (copyEnabled) {
+      const metadata = owned.connectionType === 'pat'
+        ? await getPatAccountsInfo(owned.accessToken)
+        : await getDerivAccountsInfo(owned.accessToken);
+      const details = metadata.find((account) => account.accountId === accountId);
+      if (!details || String(details.accountType).toLowerCase() !== 'demo') {
+        return NextResponse.json(
+          { error: 'Demo copy can only be enabled for a verified Deriv demo account. Real accounts cannot be enabled.' },
+          { status: 409 }
+        );
+      }
     }
 
     const settings = await saveAccountExecutionSettings({
