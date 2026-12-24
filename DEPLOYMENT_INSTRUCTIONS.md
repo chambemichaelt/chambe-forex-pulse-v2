@@ -45,7 +45,8 @@ The Preview environment supports demo-only copy execution:
 - Max stake per trade is 1.00 account-currency unit and daily reserved stake is 5.00 by default.
 - One open Forex Pulse-managed demo contract per account.
 - Unique signal IDs prevent duplicate submissions.
-- Dashboard reconciles demo contracts approximately once per minute.
+- If a buy response is lost, the engine checks the account statement before retrying; unresolved outcomes remain pending and block another order on that account.
+- Dashboard reconciles pending purchases and demo contracts approximately once per minute.
 
 Real-money accounts are rejected in code. Production demo execution is disabled by the server-side kill switch. Do not turn it on.
 
