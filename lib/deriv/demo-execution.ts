@@ -201,7 +201,22 @@ async function recoverPurchaseFromStatement(
       const amount = Math.abs(Number(transaction.amount ?? transaction.buy_price ?? 0));
       const descriptor = `${transaction.shortcode || ''} ${transaction.longcode || ''}`.toUpperCase();
       const symbolMatches = transaction.symbol === signal.symbol || descriptor.includes(signal.symbol);
-      const contractMatches = descriptor.includes(signal.contractType) || String(transaction.contract_type ?? '').toUpperCase() === signal.contractType;
+      const normalizedDescriptor = descriptor.replace(/[^A-Z0-9]/g, '');
+      const normalizedContractType = signal.contractType.replace(/[^A-Z0-9]/g, '');
+      const contractAliases: Record<string, string[]> = {
+        CALL: ['CALL', 'RISE'],
+        PUT: ['PUT', 'FALL'],
+        MULTUP: ['MULTUP', 'MULTIPLIERUP'],
+        MULTDOWN: ['MULTDOWN', 'MULTIPLIERDOWN'],
+        ACCU: ['ACCU', 'ACCUMULATOR'],
+        VANILLALONGCALL: ['VANILLALONGCALL'],
+        VANILLALONGPUT: ['VANILLALONGPUT'],
+        TURBOSLONG: ['TURBOSLONG'],
+        TURBOSSHORT: ['TURBOSSHORT'],
+      };
+      const aliases = contractAliases[signal.contractType] || [normalizedContractType];
+      const contractMatches = aliases.some((alias) => normalizedDescriptor.includes(alias)) ||
+        String(transaction.contract_type ?? '').toUpperCase() === signal.contractType;
       const appMatches = String(transaction.app_id ?? '') === appId;
       const timeMatches = transactionTime >= Math.floor(startedAt / 1000) - 5 && transactionTime <= to;
       const amountMatches = Number.isFinite(amount) && Math.abs(amount - target.stake) <= Math.max(0.05, target.stake * 0.05);
