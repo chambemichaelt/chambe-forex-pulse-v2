@@ -57,7 +57,7 @@ export async function POST(request: Request) {
     for (const key of ['barrier', 'barrier2']) {
       if (contractParameters[key] !== undefined) {
         const value = String(contractParameters[key]);
-        if (!/^[+-]?[0-9]+\\.?[0-9]*$/.test(value) || value.length > 20) {
+        if (!/^[+-]?[0-9]+\.?[0-9]*$/.test(value) || value.length > 20) {
           return NextResponse.json({ error: `${key} must be a numeric Deriv barrier.` }, { status: 400 });
         }
         contractParameters[key] = value;
