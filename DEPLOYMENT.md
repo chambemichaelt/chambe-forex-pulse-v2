@@ -5,22 +5,29 @@
 Production app URL:
 https://chambe-forex-pulse-v2-dsk7.vercel.app
 
-Deriv OAuth callback (must exactly match the registered URL):
+Deriv OAuth callback:
 https://chambe-forex-pulse-v2-dsk7.vercel.app/api/deriv/callback
 
 Deriv OAuth App ID: 34yYmvMto9OabbxhKj2Rz
+Deriv PAT App ID: 34BUeZOMUdRe2DRWNrGkt
 
 Required Vercel environment variables:
 - DERIV_APP_ID
 - NEXT_PUBLIC_DERIV_APP_ID
 - NEXT_PUBLIC_APP_URL
 - NEXT_PUBLIC_DERIV_REDIRECT_URI
+- DERIV_PAT_APP_ID
 - DATABASE_URL
-- DERIV_TOKEN_SECRET (random secret, 32+ characters)
-- OWNER_DERIV_ACCOUNT_ID (the pre-provisioned owner Deriv account ID)
+- DERIV_TOKEN_SECRET (unique random value, 32+ characters)
+- OWNER_DERIV_ACCOUNT_ID
+- OWNER_EMAIL
+- OWNER_NAME
 
-For PAT connections, also configure DERIV_PAT_APP_ID with the PAT application's ID.
-Never commit secrets or expose DATABASE_URL, DERIV_TOKEN_SECRET, or Deriv tokens through NEXT_PUBLIC variables.
+Execution kill switch:
+- Preview: FOREXPULSE_DEMO_EXECUTION_ENABLED=true
+- Production and Development: FOREXPULSE_DEMO_EXECUTION_ENABLED=false
+
+Never expose DATABASE_URL, DERIV_TOKEN_SECRET, OAuth tokens, or PATs through NEXT_PUBLIC variables.
 
 ## Database initialization
 
@@ -31,48 +38,53 @@ npm install
 node scripts/setup-trading-schema.mjs
 ```
 
-The script creates the user, Deriv account, session, broadcaster-follower, trade, and commission tables plus supporting indexes. Back up the database before running schema changes on an existing production database.
+The initializer creates the user, Deriv account, session, broadcaster-follower, trade, commission, demo execution settings, execution run/order, and daily stake reservation tables. It is safe to re-run because it uses CREATE TABLE IF NOT EXISTS and additive ALTER TABLE statements. Back up production before any schema change.
 
-The preview environment also needs its own OWNER_DERIV_ACCOUNT_ID and OWNER_EMAIL values before owner onboarding can be tested there.
+## Customer connection and multi-account model
 
-## Customer connection flow
+1. Customer registers with a Forex Pulse profile.
+2. A follower supplies the broadcaster's Forex Pulse ID.
+3. Customer connects Deriv through OAuth (recommended) or PAT.
+4. Every active Deriv Options account returned by Deriv is linked to the same Forex Pulse profile.
+5. Each account has its own encrypted token record and independent selected-account state.
+6. Customers can select or disconnect their own accounts.
+7. The authenticated GET /api/deriv/accounts endpoint lists account metadata only; it never returns tokens.
+8. Each customer must explicitly enable demo copy for each demo account they want to include.
 
-1. Create a Forex Pulse profile using the registration endpoint.
-2. Connect using Deriv OAuth (recommended) or PAT (manual token).
-3. OAuth uses Authorization Code + PKCE, validates one-time state, and exchanges the code server-side.
-4. All active Deriv Options accounts returned for the authorization are linked to the same Forex Pulse profile.
-5. Each account remains separately addressable by its Deriv account ID.
-6. Broadcaster/follower links are explicit; broadcasters can pause only their own link to a follower.
-7. The authenticated GET /api/deriv/accounts endpoint lists the current user's linked accounts without returning tokens.
+Deriv OAuth access tokens expire and Deriv does not issue refresh tokens. Reconnect after expiry or 401.
 
-Deriv OAuth access tokens expire and no refresh token is issued. Reconnect through OAuth after expiry or 401.
+## Demo execution workflow
 
-## Execution status and safeguards
+The preview environment can execute demo contracts only. Real-money accounts are rejected by both the account opt-in endpoint and the execution engine.
 
-Live broadcasting is deliberately disabled in this branch. The previous implementation used deprecated endpoints and attempted to read a token from the session; session tokens are now intentionally blank because secrets belong in encrypted account storage.
+- PAT-connected accounts use Deriv's Bulk Purchase Beta endpoint, which accepts up to 100 PAT/account pairs per request. PAT tokens must carry trade scope and match their own account.
+- OAuth-connected accounts use the account-specific OTP REST endpoint followed by an authenticated Deriv demo WebSocket connection.
+- A broadcaster's own enabled demo accounts and only their explicitly linked, enabled follower demo accounts are eligible.
+- Customers opt in per account; default is OFF.
+- Demo stake per trade is capped at 1.00 account-currency unit; daily reserved stake is capped at 5.00 account-currency units by default. The customer can lower these limits, not raise them above the platform caps.
+- One open Forex Pulse-managed demo contract is allowed per account. The dashboard reconciles contract status approximately once per minute.
+- A unique signal ID prevents the same broadcaster signal from being purchased twice.
+- Daily stake reservations are atomic and use the Africa/Harare calendar day.
+- Failed orders release their reserved stake.
+- Production demo execution remains globally disabled. Do not enable it there until Preview tests pass.
 
-Do not enable real-money trading until the replacement execution engine has:
-- Verified current Deriv WebSocket/REST contract semantics.
-- Selected and validated a specific account for each customer.
-- Enforced per-account risk limits and currency/account-type compatibility.
-- Implemented idempotency and duplicate-order prevention.
-- Implemented per-customer pause/disconnect and a global emergency stop.
-- Recorded per-account contract IDs, errors, and commissions accurately.
-- Passed demo-account end-to-end tests with multiple independently authorized users.
+The daily cap is a cap on stake deployed by Forex Pulse, not a guaranteed loss limit. Manual trades outside Forex Pulse are not included in the app's reservation counter.
 
-Deriv's Bulk Purchase API is currently documented as Beta and requires per-account trade-scoped PATs in its request body; do not assume OAuth access tokens can be used as PATs. The app must not silently convert or expose OAuth credentials as PATs.
+## Real-money execution
 
-## Acceptance tests
+Real-money execution is not implemented or enabled. Do not switch the production kill switch on. Before a live engine is considered, it must pass separate real-account authorization, risk, idempotency, monitoring, emergency-stop, reconciliation, and customer-consent reviews. No deposit, withdrawal, or transfer scope is requested.
 
-- [ ] Production build succeeds.
-- [ ] Database schema initialization succeeds.
-- [ ] Health endpoint responds.
-- [ ] Registration rejects duplicate email and invalid broadcaster IDs.
-- [ ] OAuth state mismatch is rejected.
-- [ ] OAuth code exchange succeeds with the registered callback.
-- [ ] A customer with multiple active Deriv accounts sees all linked accounts.
-- [ ] A Deriv account already owned by another Forex Pulse profile cannot be hijacked.
-- [ ] Broadcasters cannot list or pause accounts outside their own follower links.
-- [ ] Session records do not contain access tokens.
-- [ ] Account list endpoint never returns tokens.
-- [ ] Live execution endpoints remain blocked until all demo acceptance tests pass.
+The Deriv Bulk Purchase endpoint is Beta and requires per-account PATs. OAuth tokens are not sent to that endpoint.
+
+## API smoke checks
+
+- GET /api/health — deployment health
+- GET /api/deriv/accounts — current customer's account list
+- GET /api/deriv/execution-settings — per-account demo copy settings
+- POST /api/deriv/execution-settings — customer opt-in/settings
+- POST /api/trade/broadcast — owner/broadcaster demo-only execution
+- POST /api/trade/reconcile — owner/broadcaster demo contract status reconciliation
+- GET /api/trade/executions — role-scoped execution history
+- GET /api/followers/list — owner/broadcaster follower registry
+
+A successful build or health response is not proof of a successful Deriv OAuth or demo trade. Complete the acceptance tests with at least two separate demo customer profiles before any broader rollout.
