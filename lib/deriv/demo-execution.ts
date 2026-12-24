@@ -1,0 +1,445 @@
+import type { FollowerAccount } from '@/lib/db';
+import { getBroadcasterFollowers, getUserDerivAccounts } from '@/lib/db';
+import { getDerivAccountsInfo } from '@/lib/deriv/account';
+import { getPatAccountsInfo } from '@/lib/deriv/pat';
+import {
+  createExecutionOrder,
+  createExecutionRun,
+  finalizeExecutionRun,
+  getAccountDailyStake,
+  getAccountExecutionSettings,
+  getExecutionOrders,
+  updateExecutionOrder,
+} from '@/lib/execution-store';
+
+const DERIV_API_URL = 'https://api.derivws.com';
+const MIN_DEMO_STAKE = 0.35;
+const MAX_PARALLEL_OAUTH_ORDERS = 5;
+
+type TradeSignal = {
+  signalId: string;
+  symbol: string;
+  direction: 'CALL' | 'PUT';
+  stake: number;
+  duration: number;
+  durationUnit: 's' | 'm' | 'h' | 'd' | 't';
+};
+
+type TargetAccount = {
+  account: FollowerAccount;
+  currency: string;
+  accountType: string;
+  stake: number;
+};
+
+function safeError(error: unknown): { code: string; message: string } {
+  const message = error instanceof Error ? error.message : 'Deriv execution failed';
+  return { code: 'EXECUTION_FAILED', message: message.slice(0, 240) };
+}
+
+async function getAccountMetadata(account: FollowerAccount) {
+  if (account.connectionType === 'pat') {
+    return getPatAccountsInfo(account.accessToken);
+  }
+  return getDerivAccountsInfo(account.accessToken);
+}
+
+async function requestOtpUrl(account: FollowerAccount): Promise<string> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${account.accessToken}`,
+  };
+  if (account.connectionType === 'pat') {
+    const appId = process.env.DERIV_PAT_APP_ID?.trim();
+    if (!appId) throw new Error('DERIV_PAT_APP_ID is required for PAT WebSocket authentication.');
+    headers['Deriv-App-ID'] = appId;
+  }
+
+  const response = await fetch(
+    `${DERIV_API_URL}/trading/v1/options/accounts/${encodeURIComponent(account.accountId)}/otp`,
+    { method: 'POST', headers, cache: 'no-store' }
+  );
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.errors?.[0]?.message || 'Deriv refused the demo WebSocket OTP request');
+  }
+  const url = data.data?.url;
+  if (typeof url !== 'string') throw new Error('Deriv did not return a WebSocket URL');
+  if (!url.includes('/trading/v1/options/ws/demo?')) {
+    throw new Error('This execution engine is demo-only. Real-money accounts are blocked.');
+  }
+  return url;
+}
+
+function waitForSocketOpen(socket: WebSocket): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Deriv WebSocket connection timed out')), 10000);
+    const onOpen = () => {
+      clearTimeout(timeout);
+      socket.removeEventListener('error', onError);
+      resolve();
+    };
+    const onError = () => {
+      clearTimeout(timeout);
+      socket.removeEventListener('open', onOpen);
+      reject(new Error('Could not connect to the Deriv demo WebSocket'));
+    };
+    socket.addEventListener('open', onOpen, { once: true });
+    socket.addEventListener('error', onError, { once: true });
+  });
+}
+
+function requestSocket<T = any>(
+  socket: WebSocket,
+  request: Record<string, unknown>,
+  reqId: number
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      socket.removeEventListener('message', onMessage);
+      reject(new Error('Deriv WebSocket request timed out'));
+    }, 10000);
+
+    const onMessage = (event: MessageEvent) => {
+      let response: any;
+      try {
+        response = JSON.parse(String(event.data));
+      } catch {
+        return;
+      }
+      if (response.req_id !== reqId) return;
+      clearTimeout(timeout);
+      socket.removeEventListener('message', onMessage);
+      if (response.error) {
+        reject(new Error(response.error.message || 'Deriv rejected the request'));
+        return;
+      }
+      resolve(response as T);
+    };
+
+    socket.addEventListener('message', onMessage);
+    socket.send(JSON.stringify({ ...request, req_id: reqId }));
+  });
+}
+
+async function executeOAuthDemoOrder(target: TargetAccount, signal: TradeSignal) {
+  const url = await requestOtpUrl(target.account);
+  const socket = new WebSocket(url);
+  try {
+    await waitForSocketOpen(socket);
+
+    const proposalResponse: any = await requestSocket(socket, {
+      proposal: 1,
+      amount: target.stake,
+      basis: 'stake',
+      contract_type: signal.direction,
+      currency: target.currency,
+      duration: signal.duration,
+      duration_unit: signal.durationUnit,
+      underlying_symbol: signal.symbol,
+    }, 1);
+
+    const proposal = proposalResponse.proposal;
+    if (!proposal?.id || !Number.isFinite(Number(proposal.ask_price))) {
+      throw new Error('Deriv did not return a valid price proposal');
+    }
+
+    const buyResponse: any = await requestSocket(socket, {
+      buy: String(proposal.id),
+      price: Number(proposal.ask_price),
+    }, 2);
+
+    const buy = buyResponse.buy;
+    if (!buy?.contract_id) throw new Error('Deriv did not confirm a contract purchase');
+
+    return {
+      contractId: Number(buy.contract_id),
+      transactionId: buy.transaction_id ? Number(buy.transaction_id) : undefined,
+      buyPrice: Number(buy.buy_price ?? proposal.ask_price),
+    };
+  } finally {
+    try { socket.close(); } catch { /* ignore close errors */ }
+  }
+}
+
+async function executePatBulkDemoOrders(
+  targets: TargetAccount[],
+  signal: TradeSignal,
+  runId: string
+) {
+  const appId = process.env.DERIV_PAT_APP_ID?.trim();
+  if (!appId) {
+    for (const target of targets) {
+      await updateExecutionOrder({
+        runId,
+        accountId: target.account.accountId,
+        status: 'failed',
+        errorCode: 'PAT_APP_ID_MISSING',
+        errorMessage: 'DERIV_PAT_APP_ID is not configured.',
+      });
+    }
+    return;
+  }
+
+  const groups = new Map<string, TargetAccount[]>();
+  for (const target of targets) {
+    const key = `${target.currency}:${target.stake}`;
+    groups.set(key, [...(groups.get(key) || []), target]);
+  }
+
+  for (const group of groups.values()) {
+    for (let offset = 0; offset < group.length; offset += 100) {
+      const batch = group.slice(offset, offset + 100);
+      try {
+        const response = await fetch(
+          `${DERIV_API_URL}/trading/v1/options/contracts/bulk-purchase/demo`,
+          {
+            method: 'POST',
+            headers: {
+              'Deriv-App-ID': appId,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              contract_parameters: {
+                contract_type: signal.direction,
+                underlying_symbol: signal.symbol,
+                currency: batch[0].currency,
+                amount: batch[0].stake,
+                basis: 'stake',
+                duration: signal.duration,
+                duration_unit: signal.durationUnit,
+              },
+              accounts: batch.map((target) => ({
+                token: target.account.accessToken,
+                account_id: target.account.accountId,
+              })),
+            }),
+            cache: 'no-store',
+          }
+        );
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.errors?.[0]?.message || 'Deriv bulk purchase request failed');
+        }
+
+        const transactions = result.data?.transactions ?? [];
+        const byAccount = new Map<string, any>(
+          transactions.map((transaction: any) => [String(transaction.account_id), transaction])
+        );
+
+        for (const target of batch) {
+          const transaction = byAccount.get(target.account.accountId);
+          if (!transaction) {
+            await updateExecutionOrder({
+              runId,
+              accountId: target.account.accountId,
+              status: 'failed',
+              errorCode: 'MISSING_BULK_RESULT',
+              errorMessage: 'Deriv did not return a result for this account.',
+            });
+          } else if (transaction.error) {
+            await updateExecutionOrder({
+              runId,
+              accountId: target.account.accountId,
+              status: 'failed',
+              errorCode: String(transaction.error.code || 'DERIV_ERROR'),
+              errorMessage: String(transaction.error.message || 'Account purchase failed').slice(0, 240),
+            });
+          } else {
+            await updateExecutionOrder({
+              runId,
+              accountId: target.account.accountId,
+              status: 'open',
+              contractId: Number(transaction.contract_id),
+              transactionId: Number(transaction.transaction_id),
+              buyPrice: Number(transaction.buy_price),
+            });
+          }
+        }
+      } catch (error) {
+        const failure = safeError(error);
+        for (const target of batch) {
+          await updateExecutionOrder({
+            runId,
+            accountId: target.account.accountId,
+            status: 'failed',
+            errorCode: failure.code,
+            errorMessage: failure.message,
+          });
+        }
+      }
+    }
+  }
+}
+
+async function executeOAuthOrders(
+  targets: TargetAccount[],
+  signal: TradeSignal,
+  runId: string
+) {
+  let nextIndex = 0;
+  const worker = async () => {
+    while (nextIndex < targets.length) {
+      const target = targets[nextIndex++];
+      try {
+        const result = await executeOAuthDemoOrder(target, signal);
+        await updateExecutionOrder({
+          runId,
+          accountId: target.account.accountId,
+          status: 'open',
+          contractId: result.contractId,
+          transactionId: result.transactionId,
+          buyPrice: result.buyPrice,
+        });
+      } catch (error) {
+        const failure = safeError(error);
+        await updateExecutionOrder({
+          runId,
+          accountId: target.account.accountId,
+          status: 'failed',
+          errorCode: failure.code,
+          errorMessage: failure.message,
+        });
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(MAX_PARALLEL_OAUTH_ORDERS, targets.length) }, () => worker())
+  );
+}
+
+export async function executeDemoSignal(
+  broadcasterUserId: string,
+  signal: TradeSignal
+) {
+  const ownAccounts = await getUserDerivAccounts(broadcasterUserId);
+  const followerAccounts = await getBroadcasterFollowers(broadcasterUserId);
+  const allAccounts = [
+    ...ownAccounts.filter((account) => account.status === 'active'),
+    ...followerAccounts.filter((account) => account.status === 'active'),
+  ];
+
+  const uniqueAccounts = Array.from(
+    new Map(allAccounts.map((account) => [account.accountId, account])).values()
+  );
+
+  const metadataByConnection = new Map<string, Map<string, any>>();
+  const candidates: TargetAccount[] = [];
+  const skipped: Array<{ accountId: string; reason: string }> = [];
+
+  for (const account of uniqueAccounts) {
+    const settings = await getAccountExecutionSettings(account.userId, account.accountId);
+    if (!settings.copyEnabled) {
+      skipped.push({ accountId: account.accountId, reason: 'Customer has not enabled demo copy trading.' });
+      continue;
+    }
+
+    const connectionKey = `${account.userId}:${account.connectionType}`;
+    if (!metadataByConnection.has(connectionKey)) {
+      try {
+        const metadata = await getAccountMetadata(account);
+        metadataByConnection.set(
+          connectionKey,
+          new Map(metadata.map((item) => [item.accountId, item]))
+        );
+      } catch (error) {
+        skipped.push({ accountId: account.accountId, reason: safeError(error).message });
+        continue;
+      }
+    }
+
+    const accountInfo = metadataByConnection.get(connectionKey)?.get(account.accountId);
+    if (!accountInfo || accountInfo.status !== 'active') {
+      skipped.push({ accountId: account.accountId, reason: 'Deriv account is not active or could not be verified.' });
+      continue;
+    }
+    if (String(accountInfo.accountType).toLowerCase() !== 'demo') {
+      skipped.push({ accountId: account.accountId, reason: 'Real-money accounts are blocked by the demo-only execution engine.' });
+      continue;
+    }
+
+    const dailyUsed = await getAccountDailyStake(account.accountId);
+    const remainingDaily = settings.maxDailyStake - dailyUsed;
+    const stake = Math.min(signal.stake, settings.maxStake, remainingDaily);
+    if (stake < MIN_DEMO_STAKE) {
+      skipped.push({ accountId: account.accountId, reason: 'The account has reached its daily demo stake cap.' });
+      continue;
+    }
+
+    candidates.push({
+      account,
+      currency: accountInfo.currency,
+      accountType: accountInfo.accountType,
+      stake,
+    });
+  }
+
+  if (candidates.length === 0) {
+    return {
+      ok: false,
+      message: 'No customer-approved demo accounts are eligible for this signal.',
+      executed: 0,
+      failed: 0,
+      skipped,
+      orders: [],
+    };
+  }
+
+  const run = await createExecutionRun({
+    broadcasterUserId,
+    signalId: signal.signalId,
+    symbol: signal.symbol,
+    direction: signal.direction,
+    requestedStake: signal.stake,
+    duration: signal.duration,
+    durationUnit: signal.durationUnit,
+  });
+  if (run.duplicate) {
+    return {
+      ok: false,
+      duplicate: true,
+      message: 'This signal ID has already been processed. No duplicate purchases were sent.',
+      runId: run.id,
+      executed: 0,
+      failed: 0,
+      skipped,
+      orders: await getExecutionOrders(run.id),
+    };
+  }
+
+  for (const target of candidates) {
+    await createExecutionOrder({
+      runId: run.id,
+      userId: target.account.userId,
+      accountId: target.account.accountId,
+      connectionType: target.account.connectionType,
+      currency: target.currency,
+      stake: target.stake,
+    });
+  }
+
+  const patTargets = candidates.filter((target) => target.account.connectionType === 'pat');
+  const oauthTargets = candidates.filter((target) => target.account.connectionType === 'oauth');
+
+  await Promise.all([
+    executePatBulkDemoOrders(patTargets, signal, run.id),
+    executeOAuthOrders(oauthTargets, signal, run.id),
+  ]);
+
+  const runStatus = await finalizeExecutionRun(run.id);
+  const orders = await getExecutionOrders(run.id);
+  const executed = orders.filter((order) => order.status === 'open').length;
+  const failed = orders.filter((order) => order.status === 'failed' || order.status === 'rejected').length;
+
+  return {
+    ok: executed > 0,
+    runId: run.id,
+    runStatus,
+    message: executed > 0
+      ? `Demo signal processed for ${executed} account(s).`
+      : 'No demo orders were placed. Review the per-account errors.',
+    executed,
+    failed,
+    skipped,
+    orders,
+  };
+}
