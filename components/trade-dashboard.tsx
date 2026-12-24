@@ -608,14 +608,14 @@ export function TradeDashboard() {
                     </label>
                   ) : null}
 
-                  {['VANILLALONGCALL','VANILLALONGPUT','ONETOUCH','NOTOUCH','EXPIRYRANGE','EXPIRYRANGEE','RANGE','ASIAND','ASIANU','HIGHER','LOWER','DIGITDIFF','DIGITMATCH','DIGITOVER','DIGITUNDER','TURBOSLONG','TURBOSSHORT'].includes(form.contractType) ? (
+                  {(['VANILLALONGCALL','VANILLALONGPUT','ONETOUCH','NOTOUCH','EXPIRYRANGE','EXPIRYRANGEE','RANGE','ASIAND','ASIANU','HIGHER','LOWER','DIGITDIFF','DIGITMATCH','DIGITOVER','DIGITUNDER','TURBOSLONG','TURBOSSHORT'].includes(form.contractType) || Number(contractCatalog.find((item) => item.contractType === form.contractType)?.barriers ?? 0) > 0) ? (
                     <label>
                       <span>Barrier / strike</span>
                       <input type="text" value={form.barrier} onChange={(event) => setForm({ ...form, barrier: event.target.value })} placeholder="e.g. 1000 or +10" />
                     </label>
                   ) : null}
 
-                  {['EXPIRYRANGE','EXPIRYRANGEE','RANGE'].includes(form.contractType) ? (
+                  {(['EXPIRYRANGE','EXPIRYRANGEE','RANGE'].includes(form.contractType) || Number(contractCatalog.find((item) => item.contractType === form.contractType)?.barriers ?? 0) > 1) ? (
                     <label>
                       <span>Second barrier</span>
                       <input type="text" value={form.barrier2} onChange={(event) => setForm({ ...form, barrier2: event.target.value })} placeholder="Upper / lower barrier" />
