@@ -580,6 +580,33 @@ export function getFollowerAccount(id: string): FollowerAccount | null {
   };
 }
 
+export async function getUserDerivAccounts(userId: string): Promise<FollowerAccount[]> {
+  const rows = await sql`
+    SELECT
+      id, user_id, role, email, login_id, account_id, connection_type,
+      access_token, refresh_token, scopes, status, created_at, updated_at
+    FROM deriv_accounts
+    WHERE user_id = ${userId}
+    ORDER BY created_at ASC
+  `;
+
+  return rows.map((row) => ({
+    role: row.role,
+    id: row.id,
+    userId: row.user_id,
+    email: row.email,
+    loginId: row.login_id,
+    accountId: row.account_id,
+    connectionType: row.connection_type,
+    accessToken: decryptToken(row.access_token),
+    refreshToken: row.refresh_token ? decryptToken(row.refresh_token) : undefined,
+    scopes: row.scopes ?? [],
+    status: row.status,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+  }));
+}
+
 export async function getFollowerAccounts(): Promise<FollowerAccount[]> {
   const rows = await sql`
     SELECT
