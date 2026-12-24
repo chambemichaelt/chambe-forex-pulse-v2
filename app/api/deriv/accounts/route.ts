@@ -13,8 +13,9 @@ export async function GET() {
 
     const session = await getSession(sessionId);
     if (!session?.user) return NextResponse.json({ error: 'Session expired' }, { status: 401 });
+    const user = session.user;
 
-    const accounts = await getUserDerivAccounts(session.user.id);
+    const accounts = await getUserDerivAccounts(user.id);
     return NextResponse.json({
       ok: true,
       accounts: accounts.map((account) => ({
@@ -24,7 +25,7 @@ export async function GET() {
         connectionType: account.connectionType,
         scopes: account.scopes,
         status: account.status,
-        selected: account.accountId === session.user.accountId,
+        selected: account.accountId === user.accountId,
         createdAt: account.createdAt,
         updatedAt: account.updatedAt,
       })),
@@ -46,12 +47,13 @@ export async function DELETE(request: Request) {
 
     const session = await getSession(sessionId);
     if (!session?.user) return NextResponse.json({ error: 'Session expired' }, { status: 401 });
+    const user = session.user;
 
     const body = await request.json().catch(() => ({}));
     const accountId = typeof body.accountId === 'string' ? body.accountId.trim() : '';
     if (!accountId) return NextResponse.json({ error: 'accountId is required' }, { status: 400 });
 
-    const deleted = await deleteUserDerivAccount(session.user.id, accountId);
+    const deleted = await deleteUserDerivAccount(user.id, accountId);
     if (!deleted) return NextResponse.json({ error: 'That Deriv account is not linked to your Forex Pulse profile' }, { status: 404 });
 
     return NextResponse.json({ ok: true, disconnectedAccountId: accountId });
