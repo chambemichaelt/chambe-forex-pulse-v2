@@ -1,37 +1,27 @@
-# Forex Pulse Copy Trading App
+# Chambe Forex Pulse
 
-A clean, production-ready foundation for a Deriv-based copy-trading dashboard.
+Multi-customer Deriv account connection and copy-trading platform.
 
-## Quick run
+## Stack
+- Next.js 14 / React 18
+- Neon PostgreSQL
+- Deriv OAuth 2.0 Authorization Code + PKCE
+- Deriv REST API for account authorization and OTP
+- Deriv WebSocket API for live trading and account updates
 
-```bash
-npm install
-npm run dev
-```
+## Production configuration
+See .env.example and DERIV_SETUP.md.
+The production OAuth callback is:
+https://chambe-forex-pulse-v2-dsk7.vercel.app/api/deriv/callback
 
-## Production environment
+Set DATABASE_URL, DERIV_TOKEN_SECRET (at least 32 random characters), DERIV_APP_ID, NEXT_PUBLIC_APP_URL, and NEXT_PUBLIC_DERIV_REDIRECT_URI in Vercel. Server secrets must never use the NEXT_PUBLIC_ prefix.
 
-Create a `.env.local` file with the values below:
+## Account model
+- One Forex Pulse profile can link multiple Deriv accounts.
+- Each customer authorizes their own account through Deriv OAuth.
+- Deriv credentials are stored server-side, encrypted at rest, and never sent to browser code.
+- Broadcaster-to-follower links are explicit and stored in PostgreSQL.
+- Each linked account can be paused or disconnected independently.
 
-```bash
-NEXT_PUBLIC_DERIV_APP_ID=34yYmvMto9OabbxhKj2Rz
-NEXT_PUBLIC_DERIV_REDIRECT_URI=https://chambe-forex-pulse-v2.vercel.app
-NEXT_PUBLIC_DERIV_APP_NAME=Forex Pulse
-NEXT_PUBLIC_DERIV_SHOW_APP_NAME=true
-NEXT_PUBLIC_DERIV_REFERRAL_LINK=https://t.deriv.link?t=7VWTAVCN8423
-NEXT_PUBLIC_DERIV_OAUTH_SCOPES=read,trade
-NEXT_PUBLIC_DERIV_ENV=production
-NEXT_PUBLIC_FONT_FAMILY=Poppins
-```
-
-## Architecture
-
-- master broadcaster dashboard
-- follower account links
-- broadcast / read-only / independent modes
-- 3% commission tracking
-- live trade feed
-
-## Important note
-
-This repo is the clean foundation for the real product. The actual live Deriv OAuth token exchange and trade execution must be completed on the live Vercel deployment with the real Deriv app credentials and allowed redirect URL.
+## Safety
+Live trading must remain disabled until OAuth, per-account permissions, account isolation, risk limits, duplicate protection, and demo-account end-to-end tests pass. Never use customer tokens for an account other than the one that authorized them.
