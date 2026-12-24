@@ -188,13 +188,13 @@ export async function GET(request: Request) {
       if (existingOwnerUser?.role === 'owner') {
         registeredUserId = existingOwnerUser.id;
       } else {
-        const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
+        const ownerEmail = (existingOwnerUser?.email || process.env.OWNER_EMAIL)?.trim().toLowerCase();
         if (!ownerEmail) {
           return NextResponse.redirect(`${APP_URL}?error=owner_setup_required`);
         }
         const ownerUser = await ensureOwnerUser({
           email: ownerEmail,
-          name: process.env.OWNER_NAME?.trim() || 'Forex Pulse Owner',
+          name: existingOwnerUser?.name || process.env.OWNER_NAME?.trim() || 'Forex Pulse Owner',
         });
         registeredUserId = ownerUser.id;
       }
