@@ -28,6 +28,24 @@ type Summary = {
 
 type ForexPulseRole = 'owner' | 'broadcaster' | 'follower';
 
+type LinkedAccount = {
+  id: string;
+  accountId: string;
+  loginId: string;
+  connectionType: 'oauth' | 'pat';
+  scopes: string[];
+  status: 'active' | 'paused' | 'inactive';
+};
+
+type LinkedFollower = {
+  id: string;
+  userId: string;
+  email: string;
+  loginId: string;
+  accountId: string;
+  status: 'active' | 'paused' | 'inactive';
+};
+
 type CurrentUser = {
   id: string;
   role: ForexPulseRole;
@@ -59,6 +77,9 @@ export function TradeDashboard() {
   });
   const [form, setForm] = useState(defaultForm);
   const [loading, setLoading] = useState(true);
+  const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
+  const [followers, setFollowers] = useState<LinkedFollower[]>([]);
+  const [actionMessage, setActionMessage] = useState('');
 
   useEffect(() => {
     // Check authentication and load the Forex Pulse role.
@@ -130,6 +151,80 @@ export function TradeDashboard() {
     currentUser?.role === 'owner' ||
     currentUser?.role === 'broadcaster';
 
+  useEffect(() => {
+    if (!loggedIn) {
+      setAccounts([]);
+      return;
+    }
+    const loadAccounts = async () => {
+      try {
+        const response = await fetch('/api/deriv/accounts', { cache: 'no-store' });
+        const data = await response.json();
+        setAccounts(response.ok ? data.accounts ?? [] : []);
+      } catch {
+        setAccounts([]);
+      }
+    };
+    loadAccounts();
+    const interval = setInterval(loadAccounts, 15000);
+    return () => clearInterval(interval);
+  }, [loggedIn]);
+
+  useEffect(() => {
+    if (!loggedIn || !canBroadcast) {
+      setFollowers([]);
+      return;
+    }
+    const loadFollowers = async () => {
+      try {
+        const response = await fetch('/api/followers/list', { cache: 'no-store' });
+        const data = await response.json();
+        setFollowers(response.ok ? data.followers ?? [] : []);
+      } catch {
+        setFollowers([]);
+      }
+    };
+    loadFollowers();
+    const interval = setInterval(loadFollowers, 15000);
+    return () => clearInterval(interval);
+  }, [loggedIn, canBroadcast]);
+
+  const disconnectAccount = async (accountId: string) => {
+    setActionMessage('');
+    try {
+      const response = await fetch('/api/deriv/accounts', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to disconnect account');
+      setAccounts((current) => current.filter((account) => account.accountId !== accountId));
+      setActionMessage(`Deriv account ${accountId} disconnected.`);
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : 'Unable to disconnect account');
+    }
+  };
+
+  const setFollowerStatus = async (followerId: string, status: 'active' | 'paused') => {
+    setActionMessage('');
+    try {
+      const response = await fetch('/api/followers/manage', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ followerId, status }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to update follower');
+      setFollowers((current) => current.map((follower) =>
+        follower.id === followerId ? { ...follower, status } : follower
+      ));
+      setActionMessage(`Follower account status changed to ${status}.`);
+    } catch (error) {
+      setActionMessage(error instanceof Error ? error.message : 'Unable to update follower');
+    }
+  };
+
   const roleLabel =
     currentUser?.role === 'owner'
       ? 'Owner / Admin'
@@ -146,32 +241,6 @@ export function TradeDashboard() {
     ],
     [summary]
   );
-
-  const handleCreateTrade = async () => {
-    if (!canBroadcast) return;
-
-    const payload = {
-      symbol: form.symbol,
-      direction: form.direction,
-      amount: form.amount,
-      price: form.direction === 'CALL' ? 1.09 : 1.08,
-    };
-
-    try {
-      const res = await fetch('/api/trades', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json();
-      if (data.trade) {
-        setTrades((current) => [data.trade, ...current]);
-      }
-    } catch {
-      // no-op for prototype deployment
-    }
-  };
 
   if (loading) {
     return (
@@ -208,9 +277,12 @@ export function TradeDashboard() {
         {!loggedIn ? (
           <section className="glass-card auth-card">
             <h2>Welcome to the trading desk</h2>
-            <p>Connect your Deriv account and start trading or follow the master signal feed.</p>
-            <a href="/api/deriv/login" className="primary-button full button-link">
-              Connect Deriv Account
+            <p>Create your Forex Pulse profile first, then connect the Deriv account you want to use.</p>
+            <a href="/register" className="primary-button full button-link">
+              Create Forex Pulse Profile
+            </a>
+            <a href="/api/deriv/login" className="button-link secondary-link">
+              Connect an Existing Profile
             </a>
           </section>
         ) : (
@@ -255,7 +327,7 @@ export function TradeDashboard() {
               <div className="glass-card panel">
                 <div className="panel-header">
                   <h3>{canBroadcast ? 'Broadcast command centre' : 'Follower trading panel'}</h3>
-                  <span className="live-pill">Live</span>
+                  <span className="live-pill">Read only</span>
                 </div>
 
                 <div className="trade-form-grid">
@@ -284,9 +356,12 @@ export function TradeDashboard() {
                 </div>
 
                 {canBroadcast ? (
-                  <button className="success-button full" onClick={handleCreateTrade}>
-                    Broadcast Trade to Followers
+                  <button className="success-button full" disabled>
+                    Live trading disabled — demo verification pending
                   </button>
+                  <div className="feed-meta">
+                    No orders will be sent from this dashboard until the multi-account execution engine passes demo tests.
+                  </div>
                 ) : (
                   <div className="feed-meta">
                     Broadcasting is available to authorised broadcaster accounts.
@@ -315,31 +390,60 @@ export function TradeDashboard() {
               <div className="side-stack">
                 <UserPanel onLogout={() => setLoggedIn(false)} />
 
+                <div className="glass-card panel">
+                  <div className="panel-header compact">
+                    <h3>My Deriv accounts</h3>
+                    <span className="tiny-label">{accounts.length} linked</span>
+                  </div>
+                  {accounts.length === 0 ? (
+                    <div className="feed-meta">No linked Deriv accounts. Connect an account to continue.</div>
+                  ) : (
+                    <div className="feed-list">
+                      {accounts.map((account) => (
+                        <div key={account.id} className="feed-item">
+                          <div>
+                            <div className="feed-symbol">{account.loginId || account.accountId}</div>
+                            <div className="feed-meta">{account.accountId} · {account.connectionType.toUpperCase()} · {account.status}</div>
+                          </div>
+                          <button className="mode-button" onClick={() => disconnectAccount(account.accountId)}>
+                            Disconnect
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 {canBroadcast ? (
                   <div className="glass-card panel">
                     <div className="panel-header compact">
                       <h3>Follower accounts</h3>
-                      <span className="tiny-label">Registry</span>
+                      <span className="tiny-label">{followers.length} linked</span>
                     </div>
-
-                    <div className="feed-meta">
-                      Connected follower accounts will appear here once the
-                      secure account registry is connected to the dashboard.
-                    </div>
+                    {followers.length === 0 ? (
+                      <div className="feed-meta">No follower accounts are linked to this broadcaster yet.</div>
+                    ) : (
+                      <div className="feed-list">
+                        {followers.map((follower) => (
+                          <div key={follower.id} className="feed-item">
+                            <div>
+                              <div className="feed-symbol">{follower.email}</div>
+                              <div className="feed-meta">{follower.loginId} · {follower.accountId} · {follower.status}</div>
+                            </div>
+                            <button
+                              className="mode-button"
+                              onClick={() => setFollowerStatus(follower.id, follower.status === 'active' ? 'paused' : 'active')}
+                            >
+                              {follower.status === 'active' ? 'Pause' : 'Activate'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                ) : (
-                  <div className="glass-card panel">
-                    <div className="panel-header compact">
-                      <h3>Copy status</h3>
-                      <span className="tiny-label">Your account</span>
-                    </div>
+                ) : null}
 
-                    <div className="feed-meta">
-                      Your Deriv account is connected. Copy controls and
-                      account-specific risk settings will appear here.
-                    </div>
-                  </div>
-                )}
+                {actionMessage ? <div className="feed-meta">{actionMessage}</div> : null}
 
                 <div className="glass-card panel">
                   <h3>Commission rules</h3>
