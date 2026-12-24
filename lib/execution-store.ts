@@ -482,7 +482,7 @@ export async function getPendingExecutionOrdersForUser(
       eo.run_id,
       eo.user_id,
       eo.deriv_account_id,
-      eo.connection_type,
+      da.connection_type,
       da.access_token,
       eo.currency,
       eo.stake,
