@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getSession } from '@/lib/session';
-import { getUserDerivAccounts } from '@/lib/db';
+import { getUserDerivAccounts, deleteUserDerivAccount } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +32,32 @@ export async function GET() {
     console.error('Failed to retrieve linked Deriv accounts:', error);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Unable to retrieve linked accounts' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const cookieStore = await cookies();
+    const sessionId = cookieStore.get('session_id')?.value;
+    if (!sessionId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+
+    const session = await getSession(sessionId);
+    if (!session?.user) return NextResponse.json({ error: 'Session expired' }, { status: 401 });
+
+    const body = await request.json().catch(() => ({}));
+    const accountId = typeof body.accountId === 'string' ? body.accountId.trim() : '';
+    if (!accountId) return NextResponse.json({ error: 'accountId is required' }, { status: 400 });
+
+    const deleted = await deleteUserDerivAccount(session.user.id, accountId);
+    if (!deleted) return NextResponse.json({ error: 'That Deriv account is not linked to your Forex Pulse profile' }, { status: 404 });
+
+    return NextResponse.json({ ok: true, disconnectedAccountId: accountId });
+  } catch (error) {
+    console.error('Failed to disconnect Deriv account:', error);
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Unable to disconnect Deriv account' },
       { status: 500 }
     );
   }
