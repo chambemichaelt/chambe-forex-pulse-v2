@@ -36,6 +36,10 @@ This creates the durable customer, account, relationship, execution-settings, ex
 
 OAuth tokens expire and do not have refresh tokens; customers must reconnect after expiry or 401.
 
+## Deriv Options contract coverage
+
+The engine supports contract types beyond CALL/PUT: Rise/Fall, Higher/Lower, Multipliers, Vanilla Long Call/Put, Accumulators, Turbos, Touch/No Touch, In/Out, Asians, Digits, Tick High/Low, Reset, Run and Expiry contracts. Use `GET /api/deriv/contracts?symbol=<SYMBOL>` to discover the contracts Deriv currently offers for each underlying. Broadcast using `contractType` plus the contract-specific `contractParameters` object. Deriv's proposal response validates required parameters and market availability.
+
 ## Demo execution
 
 The Preview environment supports demo-only copy execution:
