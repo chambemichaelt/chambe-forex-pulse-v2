@@ -84,41 +84,55 @@ function getTokenSecret(): string {
 }
 
 export function encryptToken(value: string): string {
-  const iv = randomBytes(IV_LENGTH);
-  const cipher = createCipheriv('aes-256-cbc', deriveKey(getTokenSecret()), iv);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', deriveKey(getTokenSecret()), iv);
   const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
-  return `${iv.toString('hex')}:${encrypted.toString('hex')}`;
+  const tag = cipher.getAuthTag();
+  return `v2:${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`;
 }
 
 export function decryptToken(encrypted: string): string {
-  const [ivHex, encryptedHex] = encrypted.split(':');
-  if (!ivHex || !encryptedHex) {
-    return encrypted;
+  if (encrypted.startsWith('v2:')) {
+    const [, ivHex, tagHex, ciphertextHex] = encrypted.split(':');
+    if (!ivHex || !tagHex || !ciphertextHex) {
+      throw new Error('Invalid encrypted Deriv token format.');
+    }
+    const decipher = createDecipheriv(
+      'aes-256-gcm',
+      deriveKey(getTokenSecret()),
+      Buffer.from(ivHex, 'hex')
+    );
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+    return Buffer.concat([
+      decipher.update(Buffer.from(ciphertextHex, 'hex')),
+      decipher.final(),
+    ]).toString('utf8');
   }
 
-  try {
-    const iv = Buffer.from(ivHex, 'hex');
-    const ciphertext = Buffer.from(encryptedHex, 'hex');
-    const secrets = [
-      process.env.DERIV_TOKEN_SECRET?.trim(),
-      LEGACY_TOKEN_SECRET,
-    ].filter((secret): secret is string => Boolean(secret));
-    for (const secret of secrets) {
-      try {
-        const decipher = createDecipheriv('aes-256-cbc', deriveKey(secret), iv);
-        const decrypted = Buffer.concat([
-          decipher.update(ciphertext),
-          decipher.final(),
-        ]);
-        return decrypted.toString('utf8');
-      } catch {
-        // Try the legacy key only for existing encrypted records.
-      }
-    }
-    throw new Error('Unable to decrypt Deriv token. Check DERIV_TOKEN_SECRET.');
-  } catch (error) {
-    return encrypted;
+  // Backward compatibility for existing AES-CBC records.
+  const [ivHex, encryptedHex] = encrypted.split(':');
+  if (!ivHex || !encryptedHex) {
+    throw new Error('Unrecognized Deriv token encryption format.');
   }
+  const iv = Buffer.from(ivHex, 'hex');
+  const ciphertext = Buffer.from(encryptedHex, 'hex');
+  const secrets = [
+    process.env.DERIV_TOKEN_SECRET?.trim(),
+    LEGACY_TOKEN_SECRET,
+  ].filter((secret): secret is string => Boolean(secret));
+
+  for (const secret of secrets) {
+    try {
+      const decipher = createDecipheriv('aes-256-cbc', deriveKey(secret), iv);
+      return Buffer.concat([
+        decipher.update(ciphertext),
+        decipher.final(),
+      ]).toString('utf8');
+    } catch {
+      // Continue to the legacy key for records created before key configuration.
+    }
+  }
+  throw new Error('Unable to decrypt Deriv token. Verify DERIV_TOKEN_SECRET and migrate legacy records.');
 }
 
 async function generateForexPulseId(): Promise<string> {
@@ -412,9 +426,12 @@ export async function registerFollowerAccount(input: {
   connectionType?: 'oauth' | 'pat';
 }): Promise<FollowerAccount> {
   const existing = await getFollowerAccountByAccountId(input.accountId);
+  if (existing && existing.userId !== input.userId) {
+    throw new Error('This Deriv account is already linked to another Forex Pulse profile. Contact support to resolve ownership.');
+  }
   const now = new Date().toISOString();
 
-  const role = existing?.role ?? input.role ?? 'follower';
+  const role = input.role ?? existing?.role ?? 'follower';
   const connectionType = input.connectionType ?? existing?.connectionType ?? 'oauth';
   const id =
     existing?.id ??
@@ -825,6 +842,7 @@ export async function getBroadcasterFollowers(
       da.email,
       da.login_id,
       da.account_id,
+      da.connection_type,
       da.access_token,
       da.refresh_token,
       da.scopes,
