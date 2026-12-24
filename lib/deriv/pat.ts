@@ -51,7 +51,7 @@ export async function getPatAccountsInfo(accessToken: string): Promise<PatAccoun
 
   return accounts.map((account) => ({
     accountId: account.account_id,
-    loginId: account.loginid || '',
+    loginId: account.loginid || account.account_id,
     balance: Number(account.balance ?? 0),
     currency: account.currency || 'USD',
     accountType: account.account_type || 'unknown',
