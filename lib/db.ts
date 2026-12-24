@@ -578,6 +578,7 @@ export async function registerFollowerAccount(input: {
     connectionType: row.connection_type,
     accessToken: '[stored securely]',
     refreshToken: row.refresh_token ? '[stored securely]' : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -605,6 +606,7 @@ export async function updateFollowerRole(
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -625,6 +627,7 @@ export async function updateFollowerRole(
     connectionType: row.connection_type,
     accessToken: '[stored securely]',
     refreshToken: row.refresh_token ? '[stored securely]' : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -683,6 +686,7 @@ export async function getFollowerAccounts(): Promise<FollowerAccount[]> {
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -723,6 +727,7 @@ export async function getActiveFollowerAccounts(): Promise<FollowerAccount[]> {
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -744,6 +749,7 @@ export async function getActiveFollowerAccounts(): Promise<FollowerAccount[]> {
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -765,6 +771,7 @@ export async function getFollowerAccountByAccountId(
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -790,6 +797,7 @@ export async function getFollowerAccountByAccountId(
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -811,6 +819,7 @@ export async function getFollowerAccountByUserId(
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -836,6 +845,7 @@ export async function getFollowerAccountByUserId(
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -859,6 +869,7 @@ export async function getFollowerAccountByEmail(
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -884,6 +895,7 @@ export async function getFollowerAccountByEmail(
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -962,6 +974,7 @@ export async function getBroadcasterFollowers(
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.link_status !== 'active' ? row.link_status : row.account_status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -1045,6 +1058,7 @@ export async function updateFollowerStatus(
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -1067,6 +1081,7 @@ export async function updateFollowerStatus(
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
