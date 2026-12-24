@@ -64,6 +64,8 @@ The preview environment can execute demo contracts only. Real-money accounts are
 - Demo stake per trade is capped at 1.00 account-currency unit; daily reserved stake is capped at 5.00 account-currency units by default. The customer can lower these limits, not raise them above the platform caps.
 - One open Forex Pulse-managed demo contract is allowed per account. The dashboard reconciles contract status approximately once per minute.
 - A unique signal ID prevents the same broadcaster signal from being purchased twice.
+- If a buy response is lost, the engine checks the customer's Deriv statement using app ID, amount, symbol, direction, and transaction time before deciding whether a purchase happened.
+- Unresolved purchase outcomes remain pending and block another order on that account; they are never blindly retried.
 - Daily stake reservations are atomic and use the Africa/Harare calendar day.
 - Failed orders release their reserved stake.
 - Production demo execution remains globally disabled. Do not enable it there until Preview tests pass.
