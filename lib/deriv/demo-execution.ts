@@ -20,6 +20,9 @@ const DERIV_API_URL = 'https://api.derivws.com';
 const MIN_DEMO_STAKE = 0.35;
 const MAX_PARALLEL_OAUTH_ORDERS = 20;
 
+class DerivRequestTimeoutError extends Error {}
+class UncertainExecutionError extends Error {}
+
 type TradeSignal = {
   signalId: string;
   symbol: string;
@@ -125,7 +128,7 @@ function requestSocket<T = any>(
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       socket.removeEventListener('message', onMessage);
-      reject(new Error('Deriv WebSocket request timed out'));
+      reject(new DerivRequestTimeoutError('Deriv WebSocket request timed out'));
     }, 10000);
 
     const onMessage = (event: MessageEvent) => {
@@ -147,6 +150,117 @@ function requestSocket<T = any>(
 
     socket.addEventListener('message', onMessage);
     socket.send(JSON.stringify({ ...request, req_id: reqId }));
+  });
+}
+
+type StatementRecovery =
+  | { kind: 'found'; contractId: number; transactionId?: number; buyPrice: number }
+  | { kind: 'not_found' }
+  | { kind: 'ambiguous'; message: string };
+
+function getApplicationId(account: AuthAccount): string {
+  const appId = account.connectionType === 'pat'
+    ? process.env.DERIV_PAT_APP_ID?.trim()
+    : (process.env.DERIV_APP_ID || process.env.NEXT_PUBLIC_DERIV_APP_ID)?.trim();
+  if (!appId) throw new Error('The Deriv application ID is not configured for this connection.');
+  return appId;
+}
+
+async function recoverPurchaseFromStatement(
+  target: TargetAccount,
+  signal: TradeSignal,
+  startedAt: number
+): Promise<StatementRecovery> {
+  let socket: WebSocket | null = null;
+  try {
+    const url = await requestOtpUrl(target.account);
+    socket = new WebSocket(url);
+    await waitForSocketOpen(socket);
+    const from = Math.max(0, Math.floor(startedAt / 1000) - 120);
+    const to = Math.floor(Date.now() / 1000) + 5;
+    const response: any = await requestSocket(socket, {
+      statement: 1,
+      action_type: 'buy',
+      date_from: from,
+      date_to: to,
+      description: 1,
+      limit: 100,
+    }, 91);
+
+    const transactions = response.statement?.transactions;
+    if (!Array.isArray(transactions)) {
+      return { kind: 'ambiguous', message: 'Deriv statement did not return a transaction list; purchase status needs review.' };
+    }
+
+    const appId = getApplicationId(target.account);
+    const matches = transactions.filter((transaction: any) => {
+      const transactionTime = Number(
+        transaction.transaction_time ?? transaction.purchase_time ?? transaction.time ?? 0
+      );
+      const amount = Math.abs(Number(transaction.amount ?? transaction.buy_price ?? 0));
+      const descriptor = `${transaction.shortcode || ''} ${transaction.longcode || ''}`.toUpperCase();
+      const symbolMatches = transaction.symbol === signal.symbol || descriptor.includes(signal.symbol);
+      const directionMatches = descriptor.includes(signal.direction);
+      const appMatches = String(transaction.app_id ?? '') === appId;
+      const timeMatches = transactionTime >= from && transactionTime <= to;
+      const amountMatches = Number.isFinite(amount) && Math.abs(amount - target.stake) <= 0.02;
+      return appMatches && timeMatches && amountMatches && symbolMatches && directionMatches;
+    });
+
+    if (matches.length === 0) return { kind: 'not_found' };
+    if (matches.length !== 1 || !matches[0].contract_id) {
+      return { kind: 'ambiguous', message: 'More than one possible purchase matched the Deriv statement. Account paused pending manual review.' };
+    }
+
+    const transaction = matches[0];
+    return {
+      kind: 'found',
+      contractId: Number(transaction.contract_id),
+      transactionId: transaction.transaction_id ? Number(transaction.transaction_id) : undefined,
+      buyPrice: Math.abs(Number(transaction.amount ?? transaction.buy_price ?? target.stake)),
+    };
+  } catch (error) {
+    return { kind: 'ambiguous', message: `Could not verify the purchase in the Deriv statement: ${safeError(error).message}` };
+  } finally {
+    try { socket?.close(); } catch { /* ignore close errors */ }
+  }
+}
+
+async function applyStatementRecovery(
+  target: TargetAccount,
+  signal: TradeSignal,
+  runId: string,
+  startedAt: number
+) {
+  const recovery = await recoverPurchaseFromStatement(target, signal, startedAt);
+  if (recovery.kind === 'found') {
+    await updateExecutionOrder({
+      runId,
+      accountId: target.account.accountId,
+      status: 'open',
+      contractId: recovery.contractId,
+      transactionId: recovery.transactionId,
+      buyPrice: recovery.buyPrice,
+    });
+    return;
+  }
+  if (recovery.kind === 'not_found') {
+    await updateExecutionOrder({
+      runId,
+      accountId: target.account.accountId,
+      status: 'failed',
+      errorCode: 'PURCHASE_NOT_FOUND',
+      errorMessage: 'Deriv statement confirms no purchase was recorded.',
+    });
+    await releaseDailyStake(target.account.accountId, target.stake);
+    return;
+  }
+  await updateExecutionOrder({
+    runId,
+    accountId: target.account.accountId,
+    status: 'pending',
+    errorCode: 'EXECUTION_UNCERTAIN',
+    errorMessage: recovery.message,
   });
 }
 
@@ -172,10 +286,24 @@ async function executeOAuthDemoOrder(target: TargetAccount, signal: TradeSignal)
       throw new Error('Deriv did not return a valid price proposal');
     }
 
-    const buyResponse: any = await requestSocket(socket, {
-      buy: String(proposal.id),
-      price: Number(proposal.ask_price),
-    }, 2);
+    const buyStartedAt = Date.now();
+    let buyResponse: any;
+    try {
+      buyResponse = await requestSocket(socket, {
+        buy: String(proposal.id),
+        price: Number(proposal.ask_price),
+      }, 2);
+    } catch (error) {
+      if (error instanceof DerivRequestTimeoutError) {
+        const recovery = await recoverPurchaseFromStatement(target, signal, buyStartedAt);
+        if (recovery.kind === 'found') return recovery;
+        if (recovery.kind === 'not_found') {
+          throw new Error('Deriv statement confirms the contract was not purchased.');
+        }
+        throw new UncertainExecutionError(recovery.message);
+      }
+      throw error;
+    }
 
     const buy = buyResponse.buy;
     if (!buy?.contract_id) throw new Error('Deriv did not confirm a contract purchase');
