@@ -16,7 +16,9 @@ Required Vercel environment variables:
 - NEXT_PUBLIC_DERIV_REDIRECT_URI
 - DATABASE_URL
 - DERIV_TOKEN_SECRET (unique random value, at least 32 characters)
-- OWNER_DERIV_ACCOUNT_ID (the owner Deriv account ID provisioned in the database)
+- OWNER_DERIV_ACCOUNT_ID (the owner Deriv account ID)
+- OWNER_EMAIL (the email for the Forex Pulse owner profile)
+- OWNER_NAME (defaults to Michael T Chambe)
 
 For PAT onboarding, configure DERIV_PAT_APP_ID with the ID of the separate Deriv PAT app. Do not copy secret values into GitHub.
 
