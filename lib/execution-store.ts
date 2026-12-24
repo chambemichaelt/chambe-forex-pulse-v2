@@ -256,3 +256,62 @@ export async function getExecutionOrders(runId: string) {
     errorMessage: row.error_message,
   }));
 }
+
+
+export async function getExecutionHistory(
+  userId: string,
+  role: 'owner' | 'broadcaster' | 'follower'
+) {
+  const rows = await sql`
+    SELECT
+      er.id AS run_id,
+      er.signal_id,
+      er.symbol,
+      er.direction,
+      er.requested_stake,
+      er.duration,
+      er.duration_unit,
+      er.status AS run_status,
+      er.created_at AS run_created_at,
+      eo.user_id,
+      eo.deriv_account_id,
+      eo.currency,
+      eo.stake,
+      eo.status AS order_status,
+      eo.contract_id,
+      eo.transaction_id,
+      eo.buy_price,
+      eo.error_code,
+      eo.error_message
+    FROM execution_runs er
+    INNER JOIN execution_orders eo ON eo.run_id = er.id
+    WHERE (
+      ${role} = 'owner'
+      OR (${role} = 'broadcaster' AND er.broadcaster_user_id = ${userId})
+      OR (${role} = 'follower' AND eo.user_id = ${userId})
+    )
+    ORDER BY er.created_at DESC
+    LIMIT 100
+  `;
+  return rows.map((row) => ({
+    runId: row.run_id,
+    signalId: row.signal_id,
+    symbol: row.symbol,
+    direction: row.direction,
+    requestedStake: Number(row.requested_stake),
+    duration: Number(row.duration),
+    durationUnit: row.duration_unit,
+    runStatus: row.run_status,
+    createdAt: new Date(row.run_created_at).toISOString(),
+    userId: row.user_id,
+    accountId: row.deriv_account_id,
+    currency: row.currency,
+    stake: Number(row.stake),
+    status: row.order_status,
+    contractId: row.contract_id ? Number(row.contract_id) : null,
+    transactionId: row.transaction_id ? Number(row.transaction_id) : null,
+    buyPrice: row.buy_price === null ? null : Number(row.buy_price),
+    errorCode: row.error_code,
+    errorMessage: row.error_message,
+  }));
+}
