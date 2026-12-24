@@ -72,7 +72,7 @@ export async function POST(request: Request) {
       }
     }
     if (contractParameters.cancellation !== undefined &&
-        !['allow','1','5','10','15','30','60','120','300'].includes(String(contractParameters.cancellation).toLowerCase())) {
+        !/^\\w+$/.test(String(contractParameters.cancellation))) {
       return NextResponse.json({ error: 'Invalid cancellation setting.' }, { status: 400 });
     }
     contractParameters.contract_type = contractType;
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Demo signal stake must be between 0.35 and 1.00 account-currency units.' }, { status: 400 });
     }
     const hasExpiry = Number.isInteger(Number(contractParameters.date_expiry)) && Number(contractParameters.date_expiry) > Math.floor(Date.now() / 1000);
-    const hasDuration = Number.isInteger(duration) && duration >= 1 && duration <= 31536000;
+    const hasDuration = Number.isInteger(duration) && duration >= 1 && duration <= 99999999;
     if (!hasExpiry && !hasDuration) {
       return NextResponse.json({ error: 'A valid duration or future date_expiry is required for this contract.' }, { status: 400 });
     }
