@@ -27,7 +27,7 @@ export async function createSession(user: DerivUser): Promise<string> {
   const expiresAt = new Date(now + 24 * 60 * 60 * 1000);
 
   const sessionData: SessionData = {
-    user,
+    user: { ...user, token: '', refreshToken: undefined },
     isAuthenticated: true,
     createdAt: now,
   };
@@ -98,7 +98,7 @@ export async function updateSession(
   const sql = neon(getDatabaseUrl());
 
   const sessionData: SessionData = {
-    user,
+    user: { ...user, token: '', refreshToken: undefined },
     isAuthenticated: true,
     createdAt: Date.now(),
   };
