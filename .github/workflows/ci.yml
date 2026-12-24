@@ -32,7 +32,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Upgrade to supported, security-patched framework dependencies
-        run: npm install --save-exact next@15.5.31 react@19.2.3 react-dom@19.2.3 @types/react@19 @types/react-dom@19
+        run: npm install --save-exact next@16.5.3 react@19.2.3 react-dom@19.2.3 @types/react@19 @types/react-dom@19
       - name: Apply compatible transitive dependency security fixes
         run: npm audit fix
       - name: Commit patched dependency lockfile
