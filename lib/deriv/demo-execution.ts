@@ -8,6 +8,8 @@ import {
   finalizeExecutionRun,
   getAccountDailyStake,
   getAccountExecutionSettings,
+  reserveDailyStake,
+  releaseDailyStake,
   getExecutionOrders,
   updateExecutionOrder,
 } from '@/lib/execution-store';
@@ -30,6 +32,7 @@ type TargetAccount = {
   currency: string;
   accountType: string;
   stake: number;
+  dailyCap: number;
 };
 
 function safeError(error: unknown): { code: string; message: string } {
@@ -176,6 +179,7 @@ async function executePatBulkDemoOrders(
         errorCode: 'PAT_APP_ID_MISSING',
         errorMessage: 'DERIV_PAT_APP_ID is not configured.',
       });
+      await releaseDailyStake(target.account.accountId, target.stake);
     }
     return;
   }
@@ -236,6 +240,7 @@ async function executePatBulkDemoOrders(
               errorCode: 'MISSING_BULK_RESULT',
               errorMessage: 'Deriv did not return a result for this account.',
             });
+            await releaseDailyStake(target.account.accountId, target.stake);
           } else if (transaction.error) {
             await updateExecutionOrder({
               runId,
@@ -244,6 +249,7 @@ async function executePatBulkDemoOrders(
               errorCode: String(transaction.error.code || 'DERIV_ERROR'),
               errorMessage: String(transaction.error.message || 'Account purchase failed').slice(0, 240),
             });
+            await releaseDailyStake(target.account.accountId, target.stake);
           } else {
             await updateExecutionOrder({
               runId,
@@ -265,6 +271,7 @@ async function executePatBulkDemoOrders(
             errorCode: failure.code,
             errorMessage: failure.message,
           });
+          await releaseDailyStake(target.account.accountId, target.stake);
         }
       }
     }
@@ -299,6 +306,7 @@ async function executeOAuthOrders(
           errorCode: failure.code,
           errorMessage: failure.message,
         });
+        await releaseDailyStake(target.account.accountId, target.stake);
       }
     }
   };
@@ -370,6 +378,7 @@ export async function executeDemoSignal(
       currency: accountInfo.currency,
       accountType: accountInfo.accountType,
       stake,
+      dailyCap: settings.maxDailyStake,
     });
   }
 
@@ -406,8 +415,19 @@ export async function executeDemoSignal(
     };
   }
 
+  const reservedTargets: TargetAccount[] = [];
   for (const target of candidates) {
-    await createExecutionOrder({
+    const reserved = await reserveDailyStake(
+      target.account.accountId,
+      target.stake,
+      target.dailyCap
+    );
+    if (!reserved) {
+      skipped.push({ accountId: target.account.accountId, reason: 'The daily demo stake cap was reached by another concurrent signal.' });
+      continue;
+    }
+
+    const orderId = await createExecutionOrder({
       runId: run.id,
       userId: target.account.userId,
       accountId: target.account.accountId,
@@ -415,10 +435,16 @@ export async function executeDemoSignal(
       currency: target.currency,
       stake: target.stake,
     });
+    if (!orderId) {
+      await releaseDailyStake(target.account.accountId, target.stake);
+      skipped.push({ accountId: target.account.accountId, reason: 'An execution record already exists for this signal and account.' });
+      continue;
+    }
+    reservedTargets.push(target);
   }
 
-  const patTargets = candidates.filter((target) => target.account.connectionType === 'pat');
-  const oauthTargets = candidates.filter((target) => target.account.connectionType === 'oauth');
+  const patTargets = reservedTargets.filter((target) => target.account.connectionType === 'pat');
+  const oauthTargets = reservedTargets.filter((target) => target.account.connectionType === 'oauth');
 
   await Promise.all([
     executePatBulkDemoOrders(patTargets, signal, run.id),
