@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getSession } from '@/lib/session';
-import { updateFollowerStatus, updateFollowerRole, deleteFollowerAccount } from '@/lib/db';
+import { updateFollowerStatus, updateFollowerRole, deleteFollowerAccount, getBroadcasterFollowers } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,6 +64,16 @@ export async function PATCH(req: Request) {
         { error: 'followerId is required' },
         { status: 400 }
       );
+    }
+
+    if (authorization.user.role !== 'owner') {
+      const linkedAccounts = await getBroadcasterFollowers(authorization.user.id);
+      if (!linkedAccounts.some((account) => account.id === followerId)) {
+        return NextResponse.json(
+          { error: 'This follower is not linked to your broadcaster account' },
+          { status: 404 }
+        );
+      }
     }
 
     /*
