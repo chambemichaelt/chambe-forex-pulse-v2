@@ -73,11 +73,15 @@ async function requestOtpUrl(account: AuthAccount): Promise<string> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${account.accessToken}`,
   };
-  if (account.connectionType === 'pat') {
-    const appId = process.env.DERIV_PAT_APP_ID?.trim();
-    if (!appId) throw new Error('DERIV_PAT_APP_ID is required for PAT WebSocket authentication.');
-    headers['Deriv-App-ID'] = appId;
+  const appId = account.connectionType === 'pat'
+    ? process.env.DERIV_PAT_APP_ID?.trim()
+    : (process.env.DERIV_APP_ID || process.env.NEXT_PUBLIC_DERIV_APP_ID)?.trim();
+  if (!appId) {
+    throw new Error(account.connectionType === 'pat'
+      ? 'DERIV_PAT_APP_ID is required for PAT WebSocket authentication.'
+      : 'DERIV_APP_ID is required for OAuth WebSocket authentication.');
   }
+  headers['Deriv-App-ID'] = appId;
 
   const response = await fetch(
     `${DERIV_API_URL}/trading/v1/options/accounts/${encodeURIComponent(account.accountId)}/otp`,
