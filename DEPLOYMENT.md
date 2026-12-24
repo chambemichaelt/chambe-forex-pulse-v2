@@ -53,6 +53,16 @@ The initializer creates the user, Deriv account, session, broadcaster-follower, 
 
 Deriv OAuth access tokens expire and Deriv does not issue refresh tokens. Reconnect after expiry or 401.
 
+## Deriv Options contract families
+
+The execution engine is contract-type driven, not CALL/PUT-only. It accepts the current Deriv proposal-schema contract types, including CALL/PUT (Rise/Fall), HIGHER/LOWER, UPORDOWN, MULTUP/MULTDOWN, VANILLALONGCALL/VANILLALONGPUT, ACCU, TURBOSLONG/TURBOSSHORT, Touch/No Touch, In/Out, Asians, Digits, Tick High/Low, Reset, Run and Expiry contracts.
+
+- GET /api/deriv/contracts?symbol=R_100 reads Deriv's live `contracts_for` catalogue. The symbol catalogue is authoritative for which contracts are offered on each underlying.
+- POST /api/trade/broadcast accepts `contractType` and `contractParameters`.
+- Contract-specific parameters include barriers, multiplier, cancellation, take-profit/stop-loss limit orders, accumulator growth rate, duration/expiry, selected tick and payout-per-point.
+- PAT bulk execution and OAuth WebSocket execution use the same contract parameter model, with account-specific currency and stake.
+- Deriv's proposal response remains the final validation of contract availability and required parameters.
+
 ## Demo execution workflow
 
 The preview environment can execute demo contracts only. Real-money accounts are rejected by both the account opt-in endpoint and the execution engine.
@@ -64,7 +74,7 @@ The preview environment can execute demo contracts only. Real-money accounts are
 - Demo stake per trade is capped at 1.00 account-currency unit; daily reserved stake is capped at 5.00 account-currency units by default. The customer can lower these limits, not raise them above the platform caps.
 - One open Forex Pulse-managed demo contract is allowed per account. The dashboard reconciles contract status approximately once per minute.
 - A unique signal ID prevents the same broadcaster signal from being purchased twice.
-- If a buy response is lost, the engine checks the customer's Deriv statement using app ID, amount, symbol, direction, and transaction time before deciding whether a purchase happened.
+- If a buy response is lost, the engine checks the customer's Deriv statement using app ID, amount, symbol, contract type, and transaction time before deciding whether a purchase happened.
 - Unresolved purchase outcomes remain pending and block another order on that account; they are never blindly retried.
 - Daily stake reservations are atomic and use the Africa/Harare calendar day.
 - Failed orders release their reserved stake.
