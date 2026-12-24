@@ -148,6 +148,11 @@ CREATE TABLE IF NOT EXISTS execution_daily_usage (
   PRIMARY KEY (deriv_account_id, usage_date)
 )`;
 
+await sql`ALTER TABLE execution_orders ADD COLUMN IF NOT EXISTS profit NUMERIC`;
+await sql`ALTER TABLE execution_orders ADD COLUMN IF NOT EXISTS payout NUMERIC`;
+await sql`ALTER TABLE execution_orders ADD COLUMN IF NOT EXISTS sell_price NUMERIC`;
+await sql`ALTER TABLE execution_orders ADD COLUMN IF NOT EXISTS last_checked_at TIMESTAMPTZ`;
+
 await sql`CREATE INDEX IF NOT EXISTS idx_exec_settings_user ON account_execution_settings(user_id)`;
 await sql`CREATE INDEX IF NOT EXISTS idx_exec_orders_account_date ON execution_orders(deriv_account_id, created_at DESC)`;
 await sql`CREATE INDEX IF NOT EXISTS idx_exec_orders_run ON execution_orders(run_id)`;
