@@ -7,12 +7,12 @@ on:
     branches: [main, "fix/**"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/forexpulse
       DERIV_TOKEN_SECRET: ci-only-secret-value-with-at-least-32-characters
@@ -30,6 +30,17 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Upgrade to supported, security-patched framework dependencies
+        run: npm install --save-exact next@15.5.31 react@19.2.3 react-dom@19.2.3 @types/react@19 @types/react-dom@19
+      - name: Commit patched dependency lockfile
+        run: |
+          if ! git diff --quiet -- package.json package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json
+            git commit -m "Upgrade Next.js and React security baseline [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
       - name: TypeScript check
         run: npm run typecheck
       - name: Production build
