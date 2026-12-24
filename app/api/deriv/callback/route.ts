@@ -4,6 +4,7 @@ import { createSession } from '@/lib/session';
 import { getDerivAccountsInfo } from '@/lib/deriv/account';
 import {
   activateForexPulseUser,
+  ensureOwnerUser,
   getForexPulseUser,
   getFollowerAccountByAccountId,
   registerFollowerAccount,
@@ -180,23 +181,23 @@ export async function GET(request: Request) {
       const existingOwnerAccount =
         await getFollowerAccountByAccountId(account.accountId);
 
-      if (!existingOwnerAccount) {
-        return NextResponse.redirect(
-          `${APP_URL}?error=owner_profile_missing`
-        );
+      const existingOwnerUser = existingOwnerAccount
+        ? await getForexPulseUser(existingOwnerAccount.userId)
+        : null;
+
+      if (existingOwnerUser?.role === 'owner') {
+        registeredUserId = existingOwnerUser.id;
+      } else {
+        const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
+        if (!ownerEmail) {
+          return NextResponse.redirect(`${APP_URL}?error=owner_setup_required`);
+        }
+        const ownerUser = await ensureOwnerUser({
+          email: ownerEmail,
+          name: process.env.OWNER_NAME?.trim() || 'Forex Pulse Owner',
+        });
+        registeredUserId = ownerUser.id;
       }
-
-      const ownerUser = await getForexPulseUser(
-        existingOwnerAccount.userId
-      );
-
-      if (!ownerUser || ownerUser.role !== 'owner') {
-        return NextResponse.redirect(
-          `${APP_URL}?error=owner_profile_missing`
-        );
-      }
-
-      registeredUserId = ownerUser.id;
       role = 'owner';
     }
 
