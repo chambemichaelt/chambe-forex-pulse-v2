@@ -4,12 +4,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { UserPanel } from './user-panel';
 import type { ConnectionMode } from '@/lib/types';
 
-type TradeDirection = 'CALL' | 'PUT';
+type TradeContractType = string;
 
 type Trade = {
   id: string;
   symbol: string;
-  direction: TradeDirection;
+  direction: TradeContractType;
   amount: number;
   price: number;
   commission: number;
@@ -78,8 +78,17 @@ type CurrentUser = {
 
 const defaultForm = {
   symbol: 'R_100',
-  direction: 'CALL' as TradeDirection,
+  contractType: 'CALL',
   amount: 1,
+  duration: 5,
+  durationUnit: 'm' as 's' | 'm' | 'h' | 'd' | 't',
+  multiplier: 100,
+  growthRate: 0.01,
+  barrier: '',
+  barrier2: '',
+  cancellation: '',
+  takeProfit: '',
+  stopLoss: '',
 };
 
 export type { ConnectionMode };
@@ -96,6 +105,8 @@ export function TradeDashboard() {
     commissionRate: 0.03,
   });
   const [form, setForm] = useState(defaultForm);
+  const [contractCatalog, setContractCatalog] = useState<Array<{ contractType: string; category?: string }>>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
   const [followers, setFollowers] = useState<LinkedFollower[]>([]);
@@ -173,6 +184,34 @@ export function TradeDashboard() {
   const canBroadcast =
     currentUser?.role === 'owner' ||
     currentUser?.role === 'broadcaster';
+
+  useEffect(() => {
+    let cancelled = false;
+    setCatalogLoading(true);
+    fetch(`/api/deriv/contracts?symbol=${encodeURIComponent(form.symbol)}`, { cache: 'no-store' })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load Deriv contract catalogue');
+        return Array.isArray(data.contracts) ? data.contracts : [];
+      })
+      .then((contracts) => {
+        if (cancelled) return;
+        setContractCatalog(contracts);
+        setForm((current) => ({
+          ...current,
+          contractType: contracts.some((item: any) => item.contractType === current.contractType)
+            ? current.contractType
+            : (contracts[0]?.contractType || 'CALL'),
+        }));
+      })
+      .catch(() => {
+        if (!cancelled) setContractCatalog([]);
+      })
+      .finally(() => {
+        if (!cancelled) setCatalogLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [form.symbol]);
 
   useEffect(() => {
     if (!loggedIn) {
@@ -305,10 +344,25 @@ export function TradeDashboard() {
         body: JSON.stringify({
           signalId: crypto.randomUUID(),
           symbol: form.symbol,
-          direction: form.direction,
+          contractType: form.contractType,
           stake: form.amount,
-          duration: 5,
-          durationUnit: 'm',
+          contractParameters: {
+            duration: form.duration,
+            duration_unit: form.durationUnit,
+            ...(form.barrier.trim() ? { barrier: form.barrier.trim() } : {}),
+            ...(form.barrier2.trim() ? { barrier2: form.barrier2.trim() } : {}),
+            ...(form.contractType === 'MULTUP' || form.contractType === 'MULTDOWN'
+              ? { multiplier: form.multiplier }
+              : {}),
+            ...(form.contractType === 'ACCU' ? { growth_rate: form.growthRate } : {}),
+            ...(form.cancellation ? { cancellation: form.cancellation } : {}),
+            ...(form.takeProfit || form.stopLoss
+              ? { limit_order: {
+                  ...(form.takeProfit ? { take_profit: Number(form.takeProfit) } : {}),
+                  ...(form.stopLoss ? { stop_loss: Number(form.stopLoss) } : {}),
+                } }
+              : {}),
+          },
         }),
       });
       const data = await response.json();
@@ -479,10 +533,16 @@ export function TradeDashboard() {
                   </label>
 
                   <label>
-                    <span>Direction</span>
-                    <select value={form.direction} onChange={(event) => setForm({ ...form, direction: event.target.value as TradeDirection })}>
-                      <option value="CALL">CALL</option>
-                      <option value="PUT">PUT</option>
+                    <span>Contract type {catalogLoading ? '(loading…)' : ''}</span>
+                    <select value={form.contractType} onChange={(event) => setForm({ ...form, contractType: event.target.value })}>
+                      {(contractCatalog.length ? contractCatalog : [
+                        { contractType: 'CALL' }, { contractType: 'PUT' },
+                        { contractType: 'MULTUP' }, { contractType: 'MULTDOWN' },
+                        { contractType: 'VANILLALONGCALL' }, { contractType: 'VANILLALONGPUT' },
+                        { contractType: 'ACCU' }, { contractType: 'TURBOSLONG' }, { contractType: 'TURBOSSHORT' },
+                      ]).map((item) => (
+                        <option key={item.contractType} value={item.contractType}>{item.contractType}</option>
+                      ))}
                     </select>
                   </label>
 
@@ -490,6 +550,77 @@ export function TradeDashboard() {
                     <span>Demo stake</span>
                     <input type="number" min="0.35" max="1" step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: Math.min(1, Math.max(0.35, Number(event.target.value) || 0.35)) })} />
                   </label>
+
+                  <label>
+                    <span>Duration</span>
+                    <input type="number" min="1" max="99999999" value={form.duration} onChange={(event) => setForm({ ...form, duration: Math.max(1, Number(event.target.value) || 1) })} />
+                  </label>
+
+                  <label>
+                    <span>Duration unit</span>
+                    <select value={form.durationUnit} onChange={(event) => setForm({ ...form, durationUnit: event.target.value as typeof form.durationUnit })}>
+                      <option value="s">Seconds</option>
+                      <option value="m">Minutes</option>
+                      <option value="h">Hours</option>
+                      <option value="d">Days</option>
+                      <option value="t">Ticks</option>
+                    </select>
+                  </label>
+
+                  {form.contractType === 'MULTUP' || form.contractType === 'MULTDOWN' ? (
+                    <label>
+                      <span>Multiplier</span>
+                      <input type="number" min="1" value={form.multiplier} onChange={(event) => setForm({ ...form, multiplier: Math.max(1, Number(event.target.value) || 1) })} />
+                    </label>
+                  ) : null}
+
+                  {form.contractType === 'ACCU' ? (
+                    <label>
+                      <span>Accumulator growth rate</span>
+                      <input type="number" min="0.001" step="0.001" value={form.growthRate} onChange={(event) => setForm({ ...form, growthRate: Math.max(0.001, Number(event.target.value) || 0.001) })} />
+                    </label>
+                  ) : null}
+
+                  {['VANILLALONGCALL','VANILLALONGPUT','ONETOUCH','NOTOUCH','EXPIRYRANGE','EXPIRYRANGEE','RANGE','ASIAND','ASIANU'].includes(form.contractType) ? (
+                    <label>
+                      <span>Barrier / strike</span>
+                      <input type="text" value={form.barrier} onChange={(event) => setForm({ ...form, barrier: event.target.value })} placeholder="e.g. 1000 or +10" />
+                    </label>
+                  ) : null}
+
+                  {['EXPIRYRANGE','EXPIRYRANGEE','RANGE'].includes(form.contractType) ? (
+                    <label>
+                      <span>Second barrier</span>
+                      <input type="text" value={form.barrier2} onChange={(event) => setForm({ ...form, barrier2: event.target.value })} placeholder="Upper / lower barrier" />
+                    </label>
+                  ) : null}
+
+                  {form.contractType === 'MULTUP' || form.contractType === 'MULTDOWN' ? (
+                    <label>
+                      <span>Cancellation</span>
+                      <select value={form.cancellation} onChange={(event) => setForm({ ...form, cancellation: event.target.value })}>
+                        <option value="">No cancellation</option>
+                        <option value="5m">5 minutes</option>
+                        <option value="10m">10 minutes</option>
+                        <option value="15m">15 minutes</option>
+                        <option value="30m">30 minutes</option>
+                        <option value="1h">1 hour</option>
+                      </select>
+                    </label>
+                  ) : null}
+
+                  {['MULTUP','MULTDOWN','ACCU'].includes(form.contractType) ? (
+                    <>
+                      <label>
+                        <span>Take profit (optional)</span>
+                        <input type="number" min="0.01" step="0.01" value={form.takeProfit} onChange={(event) => setForm({ ...form, takeProfit: event.target.value })} />
+                      </label>
+                      <label>
+                        <span>Stop loss (optional)</span>
+                        <input type="number" min="0.01" step="0.01" value={form.stopLoss} onChange={(event) => setForm({ ...form, stopLoss: event.target.value })} />
+                      </label>
+                    </>
+                  ) : null}
                 </div>
 
                 {canBroadcast ? (
