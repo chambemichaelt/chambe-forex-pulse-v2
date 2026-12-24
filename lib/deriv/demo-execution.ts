@@ -6,8 +6,8 @@ import {
   createExecutionOrder,
   createExecutionRun,
   finalizeExecutionRun,
-  getAccountDailyStake,
-  getAccountExecutionSettings,
+  getDailyStakesForAccounts,
+  getExecutionSettingsForAccounts,
   reserveDailyStake,
   releaseDailyStake,
   getExecutionOrders,
@@ -16,7 +16,7 @@ import {
 
 const DERIV_API_URL = 'https://api.derivws.com';
 const MIN_DEMO_STAKE = 0.35;
-const MAX_PARALLEL_OAUTH_ORDERS = 5;
+const MAX_PARALLEL_OAUTH_ORDERS = 20;
 
 type TradeSignal = {
   signalId: string;
@@ -34,6 +34,24 @@ type TargetAccount = {
   stake: number;
   dailyCap: number;
 };
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  mapper: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= items.length) return;
+      results[index] = await mapper(items[index]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
 
 function safeError(error: unknown): { code: string; message: string } {
   const message = error instanceof Error ? error.message : 'Deriv execution failed';
@@ -330,32 +348,55 @@ export async function executeDemoSignal(
     new Map(allAccounts.map((account) => [account.accountId, account])).values()
   );
 
-  const metadataByConnection = new Map<string, Map<string, any>>();
-  const candidates: TargetAccount[] = [];
   const skipped: Array<{ accountId: string; reason: string }> = [];
+  const connectionGroups = new Map<string, FollowerAccount>();
+  for (const account of uniqueAccounts) {
+    const key = `${account.userId}:${account.connectionType}`;
+    if (!connectionGroups.has(key)) connectionGroups.set(key, account);
+  }
+
+  const metadataResults = await mapWithConcurrency(
+    Array.from(connectionGroups.entries()),
+    20,
+    async ([key, account]) => {
+      try {
+        const metadata = await getAccountMetadata(account);
+        return {
+          key,
+          metadata: new Map(metadata.map((item) => [item.accountId, item] as const)),
+          error: null as string | null,
+        };
+      } catch (error) {
+        return { key, metadata: new Map<string, any>(), error: safeError(error).message };
+      }
+    }
+  );
+  const metadataByConnection = new Map(
+    metadataResults.map((result) => [result.key, result] as const)
+  );
+
+  const [settingsList, dailyStakeMap] = await Promise.all([
+    getExecutionSettingsForAccounts(uniqueAccounts.map((account) => account.accountId)),
+    getDailyStakesForAccounts(uniqueAccounts.map((account) => account.accountId)),
+  ]);
+  const settingsByAccount = new Map(settingsList.map((settings) => [settings.accountId, settings] as const));
+  const candidates: TargetAccount[] = [];
 
   for (const account of uniqueAccounts) {
-    const settings = await getAccountExecutionSettings(account.userId, account.accountId);
-    if (!settings.copyEnabled) {
+    const settings = settingsByAccount.get(account.accountId);
+    if (!settings?.copyEnabled) {
       skipped.push({ accountId: account.accountId, reason: 'Customer has not enabled demo copy trading.' });
       continue;
     }
 
     const connectionKey = `${account.userId}:${account.connectionType}`;
-    if (!metadataByConnection.has(connectionKey)) {
-      try {
-        const metadata = await getAccountMetadata(account);
-        metadataByConnection.set(
-          connectionKey,
-          new Map(metadata.map((item) => [item.accountId, item]))
-        );
-      } catch (error) {
-        skipped.push({ accountId: account.accountId, reason: safeError(error).message });
-        continue;
-      }
+    const metadataResult = metadataByConnection.get(connectionKey);
+    if (metadataResult?.error) {
+      skipped.push({ accountId: account.accountId, reason: metadataResult.error });
+      continue;
     }
 
-    const accountInfo = metadataByConnection.get(connectionKey)?.get(account.accountId);
+    const accountInfo = metadataResult?.metadata.get(account.accountId);
     if (!accountInfo || accountInfo.status !== 'active') {
       skipped.push({ accountId: account.accountId, reason: 'Deriv account is not active or could not be verified.' });
       continue;
@@ -365,7 +406,7 @@ export async function executeDemoSignal(
       continue;
     }
 
-    const dailyUsed = await getAccountDailyStake(account.accountId);
+    const dailyUsed = dailyStakeMap.get(account.accountId) ?? 0;
     const remainingDaily = settings.maxDailyStake - dailyUsed;
     const stake = Math.min(signal.stake, settings.maxStake, remainingDaily);
     if (stake < MIN_DEMO_STAKE) {
