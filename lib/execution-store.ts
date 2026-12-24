@@ -197,6 +197,48 @@ function getHarareUsageDate(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Harare' }).format(new Date());
 }
 
+export async function getExecutionSettingsForAccounts(
+  accountIds: string[]
+): Promise<AccountExecutionSettings[]> {
+  if (accountIds.length === 0) return [];
+  const jsonIds = JSON.stringify(accountIds);
+  const rows = await sql`
+    SELECT deriv_account_id, copy_enabled, max_stake, max_daily_stake
+    FROM account_execution_settings
+    WHERE deriv_account_id IN (
+      SELECT jsonb_array_elements_text(${jsonIds}::jsonb)
+    )
+  `;
+  const byAccount = new Map(rows.map((row) => [row.deriv_account_id, row]));
+  return accountIds.map((accountId) => {
+    const row = byAccount.get(accountId);
+    return row
+      ? {
+          accountId,
+          copyEnabled: Boolean(row.copy_enabled),
+          maxStake: Number(row.max_stake),
+          maxDailyStake: Number(row.max_daily_stake),
+          allowLive: false as const,
+        }
+      : { accountId, ...DEFAULT_EXECUTION_SETTINGS };
+  });
+}
+
+export async function getDailyStakesForAccounts(accountIds: string[]): Promise<Map<string, number>> {
+  if (accountIds.length === 0) return new Map();
+  const jsonIds = JSON.stringify(accountIds);
+  const usageDate = getHarareUsageDate();
+  const rows = await sql`
+    SELECT deriv_account_id, reserved_stake
+    FROM execution_daily_usage
+    WHERE usage_date = ${usageDate}::date
+      AND deriv_account_id IN (
+        SELECT jsonb_array_elements_text(${jsonIds}::jsonb)
+      )
+  `;
+  return new Map(rows.map((row) => [row.deriv_account_id, Number(row.reserved_stake)]));
+}
+
 export async function getAccountDailyStake(accountId: string): Promise<number> {
   const usageDate = getHarareUsageDate();
   const rows = await sql`
