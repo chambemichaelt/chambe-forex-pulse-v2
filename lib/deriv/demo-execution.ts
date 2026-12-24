@@ -290,7 +290,7 @@ async function executeOAuthDemoOrder(target: TargetAccount, signal: TradeSignal)
         ? { duration_unit: signal.contractParameters.duration_unit ?? signal.durationUnit }
         : {}),
       underlying_symbol: signal.symbol,
-    }, 1);1);
+    }, 1);
 
     const proposal = proposalResponse.proposal;
     if (!proposal?.id || !Number.isFinite(Number(proposal.ask_price))) {
