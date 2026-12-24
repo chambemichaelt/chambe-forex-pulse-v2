@@ -26,9 +26,14 @@ interface DerivAccountsResponse {
 
 async function getAccounts(accessToken: string): Promise<DerivAccount[]> {
   if (!accessToken) throw new Error('Deriv access token is required');
+  const appId = process.env.DERIV_APP_ID || process.env.NEXT_PUBLIC_DERIV_APP_ID;
+  if (!appId) throw new Error('DERIV_APP_ID is not configured');
   const response = await fetch(`${DERIV_API_URL}/trading/v1/options/accounts`, {
     method: 'GET',
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Deriv-App-ID': appId,
+    },
     cache: 'no-store',
   });
   const data = (await response.json()) as DerivAccountsResponse;
@@ -48,7 +53,7 @@ export async function getDerivAccountsInfo(accessToken: string): Promise<DerivAc
 
   return accounts.map((account) => ({
     accountId: account.account_id,
-    loginId: account.loginid || '',
+    loginId: account.loginid || account.account_id,
     balance: Number(account.balance ?? 0),
     currency: account.currency || 'USD',
     email: '',
