@@ -650,7 +650,7 @@ export async function getUserDerivAccounts(userId: string): Promise<FollowerAcco
   const rows = await sql`
     SELECT
       id, user_id, role, email, login_id, account_id, connection_type,
-      access_token, refresh_token, scopes, status, created_at, updated_at
+      access_token, refresh_token, token_expires_at, scopes, status, created_at, updated_at
     FROM deriv_accounts
     WHERE user_id = ${userId}
     ORDER BY created_at ASC
