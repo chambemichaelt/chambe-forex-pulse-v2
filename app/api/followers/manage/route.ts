@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getSession } from '@/lib/session';
-import { updateFollowerStatus, updateFollowerRole, deleteFollowerAccount, getBroadcasterFollowers } from '@/lib/db';
+import { updateFollowerStatus, updateFollowerRole, deleteFollowerAccount, getBroadcasterFollowers, updateBroadcasterFollowerStatus } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -140,10 +140,28 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const updated = await updateFollowerStatus(
-      followerId,
-      status as 'active' | 'paused' | 'inactive'
-    );
+    let updated;
+    if (authorization.user.role === 'owner') {
+      updated = await updateFollowerStatus(
+        followerId,
+        status as 'active' | 'paused' | 'inactive'
+      );
+    } else {
+      const linkedAccount = (await getBroadcasterFollowers(authorization.user.id))
+        .find((account) => account.id === followerId);
+      if (!linkedAccount) {
+        return NextResponse.json({ error: 'Follower is not linked to this broadcaster' }, { status: 404 });
+      }
+      const changed = await updateBroadcasterFollowerStatus(
+        authorization.user.id,
+        linkedAccount.userId,
+        status as 'active' | 'paused' | 'inactive'
+      );
+      if (!changed) {
+        return NextResponse.json({ error: 'Follower link could not be updated' }, { status: 404 });
+      }
+      updated = { ...linkedAccount, status };
+    }
 
     if (!updated) {
       return NextResponse.json(
