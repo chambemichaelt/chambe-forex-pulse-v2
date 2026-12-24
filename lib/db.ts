@@ -32,6 +32,7 @@ export interface FollowerAccount {
   connectionType: 'oauth' | 'pat';
   accessToken: string;
   refreshToken?: string;
+  tokenExpiresAt?: string | null;
   scopes: string[];
   status: FollowerStatus;
   createdAt: string;
@@ -475,6 +476,7 @@ export async function registerFollowerAccount(input: {
   accountId: string;
   accessToken: string;
   refreshToken?: string;
+  tokenExpiresAt?: string | null;
   scopes: string[];
   role?: ForexPulseAccountRole;
   connectionType?: 'oauth' | 'pat';
@@ -509,6 +511,7 @@ export async function registerFollowerAccount(input: {
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -524,6 +527,7 @@ export async function registerFollowerAccount(input: {
       ${connectionType},
       ${encryptedAccessToken},
       ${encryptedRefreshToken ?? null},
+      ${input.tokenExpiresAt ?? null},
       ${input.scopes},
       'active',
       ${existing?.createdAt ?? now},
@@ -537,6 +541,7 @@ export async function registerFollowerAccount(input: {
       connection_type = EXCLUDED.connection_type,
       access_token = EXCLUDED.access_token,
       refresh_token = EXCLUDED.refresh_token,
+      token_expires_at = EXCLUDED.token_expires_at,
       scopes = EXCLUDED.scopes,
       status = 'active',
       updated_at = EXCLUDED.updated_at
@@ -551,6 +556,7 @@ export async function registerFollowerAccount(input: {
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -657,6 +663,7 @@ export async function getUserDerivAccounts(userId: string): Promise<FollowerAcco
     connectionType: row.connection_type,
     accessToken: decryptToken(row.access_token),
     refreshToken: row.refresh_token ? decryptToken(row.refresh_token) : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -696,6 +703,7 @@ export async function getFollowerAccounts(): Promise<FollowerAccount[]> {
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -929,6 +937,7 @@ export async function getBroadcasterFollowers(
       da.connection_type,
       da.access_token,
       da.refresh_token,
+      da.token_expires_at,
       da.scopes,
       da.status AS account_status,
       bf.status AS link_status,
