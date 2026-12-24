@@ -33,6 +33,8 @@ node scripts/setup-trading-schema.mjs
 
 The script creates the user, Deriv account, session, broadcaster-follower, trade, and commission tables plus supporting indexes. Back up the database before running schema changes on an existing production database.
 
+The preview environment also needs its own OWNER_DERIV_ACCOUNT_ID and OWNER_EMAIL values before owner onboarding can be tested there.
+
 ## Customer connection flow
 
 1. Create a Forex Pulse profile using the registration endpoint.
