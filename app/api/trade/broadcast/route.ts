@@ -27,7 +27,8 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const signalId = typeof body.signalId === 'string' ? body.signalId.trim() : '';
     const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
-    const contractType = typeof body.contractType === 'string' ? body.contractType.trim().toUpperCase() : '';
+    const contractTypeValue = typeof body.contractType === 'string' ? body.contractType : body.direction;
+    const contractType = typeof contractTypeValue === 'string' ? contractTypeValue.trim().toUpperCase() : '';
     const supportedContractTypes = new Set([
       'CALL','PUT','HIGHER','LOWER','UPORDOWN','EXPIRYRANGE','ONETOUCH','CALLE',
       'ASIAND','EXPIRYRANGEE','DIGITDIFF','DIGITMATCH','DIGITOVER','PUTE',
