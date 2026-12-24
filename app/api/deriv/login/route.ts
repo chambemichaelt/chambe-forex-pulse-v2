@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 
 const APP_ID =
-  process.env.NEXT_PUBLIC_DERIV_APP_ID || '34yYmvMto9OabbxhKj2Rz';
+  process.env.DERIV_APP_ID || process.env.NEXT_PUBLIC_DERIV_APP_ID || '34yYmvMto9OabbxhKj2Rz';
 
 const APP_URL =
   process.env.NEXT_PUBLIC_APP_URL ||
-  'https://chambe-forex-pulse-v2.vercel.app';
+  'https://chambe-forex-pulse-v2-dsk7.vercel.app';
 
 const REDIRECT_URI =
   process.env.NEXT_PUBLIC_DERIV_REDIRECT_URI ||
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
   oauthUrl.searchParams.set('response_type', 'code');
   oauthUrl.searchParams.set('client_id', APP_ID);
   oauthUrl.searchParams.set('redirect_uri', REDIRECT_URI);
-  oauthUrl.searchParams.set('scope', 'trade application_read');
+  oauthUrl.searchParams.set('scope', 'trade account_manage');
   oauthUrl.searchParams.set('state', state);
   oauthUrl.searchParams.set('code_challenge', codeChallenge);
   oauthUrl.searchParams.set('code_challenge_method', 'S256');
