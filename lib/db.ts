@@ -928,14 +928,14 @@ export async function getBroadcasterFollowers(
       da.access_token,
       da.refresh_token,
       da.scopes,
-      da.status,
+      da.status AS account_status,
+      bf.status AS link_status,
       da.created_at,
       da.updated_at
     FROM broadcaster_followers bf
     INNER JOIN deriv_accounts da
       ON da.user_id = bf.follower_user_id
     WHERE bf.broadcaster_user_id = ${broadcasterUserId}
-      AND bf.status = 'active'
     ORDER BY bf.created_at ASC
   `;
 
@@ -952,7 +952,7 @@ export async function getBroadcasterFollowers(
       ? decryptToken(row.refresh_token)
       : undefined,
     scopes: row.scopes ?? [],
-    status: row.status,
+    status: row.link_status !== 'active' ? row.link_status : row.account_status,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
   }));
