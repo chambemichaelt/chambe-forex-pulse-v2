@@ -11,17 +11,18 @@ export async function GET() {
     if (!sessionId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     const session = await getSession(sessionId);
     if (!session?.user) return NextResponse.json({ error: 'Session expired' }, { status: 401 });
-    if (!['owner', 'broadcaster'].includes(session.user.role)) {
+    const user = session.user;
+    if (!['owner', 'broadcaster'].includes(user.role)) {
       return NextResponse.json({ error: 'Commission reporting requires broadcaster permission' }, { status: 403 });
     }
     const allCommissions = await getCommissions();
     const allTrades = await getTrades();
     const commissions = session.user.role === 'owner'
       ? allCommissions
-      : allCommissions.filter((commission) => commission.followerId === session.user?.id);
+      : allCommissions.filter((commission) => commission.followerId === user.id);
     const trades = session.user.role === 'owner'
       ? allTrades
-      : allTrades.filter((trade) => trade.broadcaster === session.user?.email);
+      : allTrades.filter((trade) => trade.broadcaster === user.email);
 
     const totalVolume = trades.reduce((sum, trade) => sum + trade.amount, 0);
     const totalCommission = commissions.reduce((sum, comm) => sum + comm.amount, 0);
