@@ -1,27 +1,37 @@
 # Chambe Forex Pulse
 
-Multi-customer Deriv account connection and copy-trading platform.
+Multi-customer Deriv account connection and demo copy-trading platform.
 
 ## Stack
 - Next.js 16.5.3 / React 19.2.3
 - Neon PostgreSQL
 - Deriv OAuth 2.0 Authorization Code + PKCE
-- Deriv REST API for account authorization and OTP
-- Deriv WebSocket API for live trading and account updates
+- Deriv REST API for account authorization, OTP, and PAT bulk purchase
+- Deriv authenticated WebSocket API for OAuth demo execution
 
 ## Production configuration
-See .env.example and DERIV_SETUP.md.
-The production OAuth callback is:
+See .env.example, DERIV_SETUP.md, and DEPLOYMENT.md.
+Production OAuth callback:
 https://chambe-forex-pulse-v2-dsk7.vercel.app/api/deriv/callback
 
-Set DATABASE_URL, DERIV_TOKEN_SECRET (at least 32 random characters), DERIV_APP_ID, NEXT_PUBLIC_APP_URL, and NEXT_PUBLIC_DERIV_REDIRECT_URI in Vercel. Server secrets must never use the NEXT_PUBLIC_ prefix.
+Server-only secrets include DATABASE_URL and DERIV_TOKEN_SECRET. Never prefix secrets or customer tokens with NEXT_PUBLIC_.
 
-## Account model
-- One Forex Pulse profile can link multiple Deriv accounts.
-- Each customer authorizes their own account through Deriv OAuth.
-- Deriv credentials are stored server-side, encrypted at rest, and never sent to browser code.
+## Multi-account model
+- One Forex Pulse profile can link multiple Deriv Options accounts.
+- Each customer authorizes their own accounts through OAuth or PAT.
+- Each account token is encrypted at rest and never returned to browser code.
 - Broadcaster-to-follower links are explicit and stored in PostgreSQL.
-- Each linked account can be paused or disconnected independently.
+- Customers can select or disconnect their own accounts.
+- Customers opt in separately for each demo account.
+
+## Demo execution
+- PAT-connected demo accounts use Deriv's Bulk Purchase Beta endpoint (up to 100 account/PAT pairs per request).
+- OAuth-connected demo accounts use account-specific OTP and authenticated demo WebSocket connections.
+- Only the broadcaster's own opted-in demo accounts and explicitly linked, opted-in follower demo accounts are eligible.
+- Per-account max stake is capped at 1.00 account-currency unit and daily reserved stake at 5.00 by default.
+- One open Forex Pulse-managed demo contract is allowed per account; the dashboard reconciles contract status periodically.
+- Unique signal IDs prevent duplicate submissions.
+- Real-money accounts are rejected by the execution engine.
 
 ## Safety
-Live trading must remain disabled until OAuth, per-account permissions, account isolation, risk limits, duplicate protection, and demo-account end-to-end tests pass. Never use customer tokens for an account other than the one that authorized them.
+Preview demo execution is enabled for testing. Production and Development demo execution remain disabled by a server-side kill switch. Real-money execution, payment operations, and commission settlement are not enabled. Do not switch on production trading without a separate reviewed live-execution implementation and end-to-end acceptance process.
