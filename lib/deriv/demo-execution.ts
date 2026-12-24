@@ -28,10 +28,11 @@ class DefinitiveBulkError extends Error {}
 type TradeSignal = {
   signalId: string;
   symbol: string;
-  direction: 'CALL' | 'PUT';
+  contractType: string;
   stake: number;
   duration: number;
   durationUnit: 's' | 'm' | 'h' | 'd' | 't';
+  contractParameters: Record<string, unknown>;
 };
 
 type AccountConnection = Pick<FollowerAccount, 'userId' | 'accountId' | 'accessToken' | 'connectionType' | 'tokenExpiresAt'>;
@@ -200,11 +201,11 @@ async function recoverPurchaseFromStatement(
       const amount = Math.abs(Number(transaction.amount ?? transaction.buy_price ?? 0));
       const descriptor = `${transaction.shortcode || ''} ${transaction.longcode || ''}`.toUpperCase();
       const symbolMatches = transaction.symbol === signal.symbol || descriptor.includes(signal.symbol);
-      const directionMatches = descriptor.includes(signal.direction);
+      const contractMatches = descriptor.includes(signal.contractType) || String(transaction.contract_type ?? '').toUpperCase() === signal.contractType;
       const appMatches = String(transaction.app_id ?? '') === appId;
       const timeMatches = transactionTime >= Math.floor(startedAt / 1000) - 5 && transactionTime <= to;
       const amountMatches = Number.isFinite(amount) && Math.abs(amount - target.stake) <= Math.max(0.05, target.stake * 0.05);
-      return appMatches && timeMatches && amountMatches && symbolMatches && directionMatches;
+      return appMatches && timeMatches && amountMatches && symbolMatches && contractMatches;
     });
 
     if (matches.length === 0) return { kind: 'not_found' };
@@ -274,10 +275,13 @@ async function executeOAuthDemoOrder(target: TargetAccount, signal: TradeSignal)
       proposal: 1,
       amount: target.stake,
       basis: 'stake',
-      contract_type: signal.direction,
+      ...signal.contractParameters,
+      amount: target.stake,
+      basis: 'stake',
+      contract_type: signal.contractType,
       currency: target.currency,
-      duration: signal.duration,
-      duration_unit: signal.durationUnit,
+      ...(signal.contractParameters.duration !== undefined || signal.duration > 0 ? { duration: signal.contractParameters.duration ?? signal.duration } : {}),
+      ...(signal.contractParameters.duration_unit || signal.durationUnit ? { duration_unit: signal.contractParameters.duration_unit ?? signal.durationUnit } : {}),
       underlying_symbol: signal.symbol,
     }, 1);
 
@@ -365,13 +369,14 @@ async function executePatBulkDemoOrders(
             },
             body: JSON.stringify({
               contract_parameters: {
-                contract_type: signal.direction,
+                ...signal.contractParameters,
+                contract_type: signal.contractType,
                 symbol: signal.symbol,
                 currency: batch[0].currency,
                 amount: batch[0].stake,
                 basis: 'stake',
-                duration: signal.duration,
-                duration_unit: signal.durationUnit,
+                ...(signal.contractParameters.duration !== undefined || signal.duration > 0 ? { duration: signal.contractParameters.duration ?? signal.duration } : {}),
+                ...(signal.contractParameters.duration_unit || signal.durationUnit ? { duration_unit: signal.contractParameters.duration_unit ?? signal.durationUnit } : {}),
               },
               accounts: batch.map((target: TargetAccount) => ({
                 token: target.account.accessToken,
@@ -604,7 +609,7 @@ export async function executeDemoSignal(
     broadcasterUserId,
     signalId: signal.signalId,
     symbol: signal.symbol,
-    direction: signal.direction,
+    direction: signal.contractType,
     requestedStake: signal.stake,
     duration: signal.duration,
     durationUnit: signal.durationUnit,
@@ -700,10 +705,11 @@ export async function reconcileDemoExecutions(
     const signal: TradeSignal = {
       signalId: order.signalId,
       symbol: order.symbol,
-      direction: order.direction,
+      direction: order.contractType,
       stake: order.stake,
       duration: order.duration,
       durationUnit: order.durationUnit,
+      contractParameters: order.contractParameters,
     };
     const recovery = await recoverPurchaseFromStatement(
       target,
