@@ -478,13 +478,14 @@ export function TradeDashboard() {
 
         {!loggedIn ? (
           <section className="glass-card auth-card">
-            <h2>Welcome to the trading desk</h2>
-            <p>Create your Forex Pulse profile first, then connect the Deriv account you want to use.</p>
-            <a href="/register" className="primary-button full button-link">
-              Create Forex Pulse Profile
+            <h2>Welcome to Forex Pulse</h2>
+            <p>Already have a Forex Pulse profile? Continue securely with Deriv. We will find your existing profile and connect your account automatically.</p>
+            <a href="/api/deriv/login" className="primary-button full button-link">
+              Continue with Deriv · Existing Profile
             </a>
-            <a href="/api/deriv/login" className="button-link secondary-link">
-              Connect an Existing Profile
+            <p className="feed-meta">New to Forex Pulse?</p>
+            <a href="/register" className="button-link secondary-link">
+              Create a Customer Profile
             </a>
           </section>
         ) : (
