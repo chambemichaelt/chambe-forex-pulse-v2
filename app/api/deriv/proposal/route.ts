@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { getSession } from '@/lib/session';
 
 export const runtime = 'nodejs';
 export const maxDuration = 15;
@@ -35,6 +37,11 @@ function requestProposal(payload: Record<string, unknown>): Promise<any> {
 
 export async function POST(request: Request) {
   try {
+    const cookieStore = await cookies();
+    const sessionId = cookieStore.get('session_id')?.value;
+    if (!sessionId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+    const session = await getSession(sessionId);
+    if (!session?.user) return NextResponse.json({ error: 'Session expired' }, { status: 401 });
     const body = await request.json();
     const symbol = typeof body.symbol === 'string' ? body.symbol.trim() : '';
     const contractType = typeof body.contractType === 'string' ? body.contractType.trim().toUpperCase() : '';
@@ -45,7 +52,7 @@ export async function POST(request: Request) {
     if (!/^[A-Z0-9_]{2,30}$/.test(symbol) || !/^[A-Z_]{2,30}$/.test(contractType)) {
       return NextResponse.json({ error: 'Select a valid Deriv market and contract.' }, { status: 400 });
     }
-    if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(duration) || duration <= 0) {
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 10000 || !Number.isFinite(duration) || duration <= 0 || duration > 99999999) {
       return NextResponse.json({ error: 'Stake and duration must be greater than zero.' }, { status: 400 });
     }
     if (!/^[A-Z0-9]{2,20}$/.test(currency) || !['s','m','h','d','t'].includes(durationUnit)) {
