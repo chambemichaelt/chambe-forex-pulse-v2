@@ -431,7 +431,7 @@ export function TradeDashboard() {
         body: JSON.stringify({
           signalId: crypto.randomUUID(),
           symbol: form.symbol,
-          contractType: form.allowEquals && form.contractType === 'PUT' ? 'PUTE' : form.allowEquals && form.contractType === 'CALL' ? 'CALLE' : form.contractType,
+          contractType: form.allowEquals && form.contractType === 'CALL' ? 'CALLE' : form.allowEquals && form.contractType === 'PUT' ? 'PUTE' : form.contractType,
           stake: form.amount,
           contractParameters: {
             duration: form.duration,
@@ -637,8 +637,8 @@ export function TradeDashboard() {
                     <label>
                       <span>Direction</span>
                       <div className="mode-switches">
-                        <button type="button" className={form.contractType === 'PUT' ? 'mode-button active' : 'mode-button'} onClick={() => setForm({ ...form, contractType: 'PUT' })}>Rise</button>
-                        <button type="button" className={form.contractType === 'CALL' ? 'mode-button active' : 'mode-button'} onClick={() => setForm({ ...form, contractType: 'CALL' })}>Fall</button>
+                        <button type="button" className={form.contractType === 'CALL' ? 'mode-button active' : 'mode-button'} onClick={() => setForm({ ...form, contractType: 'CALL' })}>Rise</button>
+                        <button type="button" className={form.contractType === 'PUT' ? 'mode-button active' : 'mode-button'} onClick={() => setForm({ ...form, contractType: 'PUT' })}>Fall</button>
                       </div>
                       <span className="feed-meta">
                         <input type="checkbox" checked={form.allowEquals} onChange={(event) => setForm({ ...form, allowEquals: event.target.checked })} /> Allow equals
