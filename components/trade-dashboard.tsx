@@ -134,6 +134,9 @@ export function TradeDashboard() {
   const [reportLoading, setReportLoading] = useState(false);
   const [reportOffset, setReportOffset] = useState(0);
   const [reportHasMore, setReportHasMore] = useState(false);
+  const [quote, setQuote] = useState<{ askPrice: number; payout: number | null; spot: number | null; longcode: string; currency: string } | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState('');
   const [authError, setAuthError] = useState('');
 
   useEffect(() => {
@@ -277,6 +280,63 @@ export function TradeDashboard() {
       });
     return () => { cancelled = true; };
   }, [form.symbol]);
+
+  useEffect(() => {
+    if (!loggedIn || !form.symbol || !form.contractType || contractCatalog.length === 0) {
+      setQuote(null);
+      setQuoteError('');
+      return;
+    }
+    let cancelled = false;
+    setQuoteLoading(true);
+    setQuoteError('');
+    const timer = setTimeout(async () => {
+      try {
+        const contractType = form.allowEquals && form.contractType === 'CALL'
+          ? 'CALLE'
+          : form.allowEquals && form.contractType === 'PUT' ? 'PUTE' : form.contractType;
+        const parameters: Record<string, unknown> = {};
+        if (form.barrier.trim()) parameters.barrier = form.barrier.trim();
+        if (form.barrier2.trim()) parameters.barrier2 = form.barrier2.trim();
+        if (['MULTUP','MULTDOWN'].includes(form.contractType)) {
+          parameters.multiplier = form.multiplier;
+          if (form.cancellation) parameters.cancellation = form.cancellation;
+        }
+        if (form.contractType === 'ACCU') parameters.growth_rate = form.growthRate;
+        if (['TICKHIGH','TICKLOW'].includes(form.contractType)) parameters.selected_tick = form.selectedTick;
+        if (form.takeProfit || form.stopLoss) {
+          parameters.limit_order = {
+            ...(form.takeProfit ? { take_profit: Number(form.takeProfit) } : {}),
+            ...(form.stopLoss ? { stop_loss: Number(form.stopLoss) } : {}),
+          };
+        }
+        const response = await fetch('/api/deriv/proposal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            symbol: form.symbol,
+            contractType,
+            amount: form.amount,
+            duration: form.duration,
+            durationUnit: form.durationUnit,
+            currency: currentUser?.currency || 'USD',
+            parameters,
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Deriv quote unavailable');
+        if (!cancelled) setQuote(data);
+      } catch (error) {
+        if (!cancelled) {
+          setQuote(null);
+          setQuoteError(error instanceof Error ? error.message : 'Deriv quote unavailable');
+        }
+      } finally {
+        if (!cancelled) setQuoteLoading(false);
+      }
+    }, 450);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [loggedIn, form.symbol, form.contractType, form.allowEquals, form.amount, form.duration, form.durationUnit, form.multiplier, form.growthRate, form.barrier, form.barrier2, form.cancellation, form.takeProfit, form.stopLoss, form.selectedTick, currentUser?.currency, contractCatalog.length]);
 
   useEffect(() => {
     if (!loggedIn) {
@@ -734,6 +794,23 @@ export function TradeDashboard() {
                       </label>
                     </>
                   ) : null}
+                </div>
+
+                <div className="glass-card panel" style={{ marginTop: 12 }}>
+                  <div className="panel-header compact">
+                    <h3>Deriv live price proposal</h3>
+                    <span className="live-pill">{quoteLoading ? 'Quoting…' : quote ? 'Quote received' : 'Waiting for valid setup'}</span>
+                  </div>
+                  {quote ? (
+                    <>
+                      <div className="stats-grid">
+                        <div className="stat-card"><div className="tiny-label">Stake / ask price</div><div className="stat-value">{quote.askPrice.toFixed(2)} {quote.currency}</div></div>
+                        <div className="stat-card"><div className="tiny-label">Potential payout</div><div className="stat-value">{quote.payout === null ? '—' : quote.payout.toFixed(2) + ' ' + quote.currency}</div></div>
+                        <div className="stat-card"><div className="tiny-label">Entry spot</div><div className="stat-value">{quote.spot === null ? '—' : quote.spot}</div></div>
+                      </div>
+                      {quote.longcode ? <div className="feed-meta">{quote.longcode}</div> : null}
+                    </>
+                  ) : <div className="feed-meta">{quoteError || (quoteLoading ? 'Requesting the current Deriv proposal…' : 'Choose a market and available contract to request a quote.')}</div>}
                 </div>
 
                 {canBroadcast ? (
