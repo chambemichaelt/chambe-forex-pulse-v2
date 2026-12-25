@@ -221,7 +221,7 @@ export async function ensureOwnerUser(input: {
   name: string;
 }): Promise<ForexPulseUser> {
   const normalizedEmail = input.email.trim().toLowerCase();
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
     throw new Error('OWNER_EMAIL must be a valid email address.');
   }
 
