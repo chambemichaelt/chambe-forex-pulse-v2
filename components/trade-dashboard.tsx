@@ -132,6 +132,8 @@ export function TradeDashboard() {
   const [executionOrders, setExecutionOrders] = useState<ExecutionOrder[]>([]);
   const [derivReport, setDerivReport] = useState<{ open: any[]; closed: any[]; accounts: Array<{ accountId: string; error?: string; closedCount: number }>; truncated: boolean }>({ open: [], closed: [], accounts: [], truncated: false });
   const [reportLoading, setReportLoading] = useState(false);
+  const [reportOffset, setReportOffset] = useState(0);
+  const [reportHasMore, setReportHasMore] = useState(false);
   const [authError, setAuthError] = useState('');
 
   useEffect(() => {
@@ -304,10 +306,10 @@ export function TradeDashboard() {
     const loadReport = async () => {
       setReportLoading(true);
       try {
-        const response = await fetch('/api/deriv/report', { cache: 'no-store' });
+        const response = await fetch(`/api/deriv/report?offset=${reportOffset}`, { cache: 'no-store' });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Unable to load Deriv report');
-        if (!cancelled) setDerivReport({ open: data.open ?? [], closed: data.closed ?? [], accounts: data.accounts ?? [], truncated: Boolean(data.truncated) });
+        if (!cancelled) { setDerivReport({ open: data.open ?? [], closed: data.closed ?? [], accounts: data.accounts ?? [], truncated: Boolean(data.truncated) }); setReportHasMore(Boolean(data.hasMore)); }
       } catch (error) {
         if (!cancelled) setActionMessage(error instanceof Error ? error.message : 'Deriv report unavailable');
       } finally {
@@ -317,7 +319,7 @@ export function TradeDashboard() {
     loadReport();
     const interval = setInterval(loadReport, 60000);
     return () => { cancelled = true; clearInterval(interval); };
-  }, [loggedIn]);
+  }, [loggedIn, reportOffset]);
 
   useEffect(() => {
     if (!loggedIn) {
@@ -942,7 +944,8 @@ export function TradeDashboard() {
                   })}
                   {derivReport.closed.length === 0 ? <div className="feed-meta">No closed contracts returned by Deriv for these linked accounts.</div> : null}
                 </div>
-                {derivReport.truncated ? <div className="feed-meta">Deriv returned more than 500 closed contracts. Older history requires paginated loading.</div> : null}
+                {reportHasMore ? <button className="mode-button" onClick={() => setReportOffset((value) => value + 500)} disabled={reportLoading}>Load older closed trades</button> : null}
+                {reportOffset > 0 ? <button className="mode-button" onClick={() => setReportOffset(0)} disabled={reportLoading}>Back to latest trades</button> : null}
               </div>
               <div className="feed-meta">ForexPulse's 3% figure is accrued copy-trading commission, not a deduction from Deriv or a cash withdrawal. Deriv's own profit/loss is shown separately.</div>
             </section>
