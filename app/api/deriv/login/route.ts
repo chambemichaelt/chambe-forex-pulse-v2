@@ -15,12 +15,27 @@ const REDIRECT_URI =
 function base64Url(buffer: Buffer): string {
   return buffer
     .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
+    .replace(/\\+/g, '-')
+    .replace(/\\//g, '_')
     .replace(/=+$/, '');
 }
 
 export async function GET(request: NextRequest) {
+  /*
+   * OAuth state and PKCE verifier are stored in host-only cookies.
+   * Always begin OAuth on the configured canonical app origin so the
+   * browser returns to the same host after Deriv consent. Vercel's
+   * unique deployment URLs and the stable branch alias are different
+   * cookie origins even when they serve the same deployment.
+   */
+  const canonicalOrigin = new URL(APP_URL).origin;
+  if (request.nextUrl.origin !== canonicalOrigin) {
+    return NextResponse.redirect(
+      new URL('/api/deriv/login', canonicalOrigin),
+      307
+    );
+  }
+
   const state = base64Url(crypto.randomBytes(32));
   const codeVerifier = base64Url(crypto.randomBytes(32));
 
@@ -35,7 +50,7 @@ export async function GET(request: NextRequest) {
   oauthUrl.searchParams.set('redirect_uri', REDIRECT_URI);
   const allowedScopes = new Set(['trade', 'account_manage', 'application_read', 'payment']);
   const configuredScopes = (process.env.NEXT_PUBLIC_DERIV_OAUTH_SCOPES || 'trade')
-    .split(/\s+/)
+    .split(/\\s+/)
     .filter((scope) => allowedScopes.has(scope));
   const requestedScopes = configuredScopes.length > 0 ? configuredScopes : ['trade'];
   oauthUrl.searchParams.set('scope', requestedScopes.join(' '));
@@ -45,41 +60,29 @@ export async function GET(request: NextRequest) {
 
   const response = NextResponse.redirect(oauthUrl.toString());
 
-  response.cookies.set(
-    'deriv_oauth',
-    `${state}.${codeVerifier}`,
-    {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'lax',
-      maxAge: 10 * 60,
-      path: '/',
-    }
-  );
+  response.cookies.set('deriv_oauth', `${state}.${codeVerifier}`, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    maxAge: 10 * 60,
+    path: '/',
+  });
 
   /*
    * Preserve the signed registration state, if the user arrived
    * through the self-service registration flow.
-   *
-   * The value is already cryptographically signed by the server.
-   * It is stored in an HttpOnly cookie so browser JavaScript
-   * cannot modify it.
    */
   const registrationState =
     request.cookies.get('forex_pulse_registration')?.value;
 
   if (registrationState) {
-    response.cookies.set(
-      'forex_pulse_registration',
-      registrationState,
-      {
-        httpOnly: true,
-        secure: true,
-        sameSite: 'lax',
-        maxAge: 10 * 60,
-        path: '/',
-      }
-    );
+    response.cookies.set('forex_pulse_registration', registrationState, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      maxAge: 10 * 60,
+      path: '/',
+    });
   }
 
   return response;
