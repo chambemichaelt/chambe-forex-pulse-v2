@@ -230,7 +230,7 @@ export async function GET(request: Request) {
      * The access token is encrypted before storage and is never
      * returned to the browser.
      */
-    const grantedScopes = (process.env.NEXT_PUBLIC_DERIV_OAUTH_SCOPES || 'trade').split(/\\s+/).filter(Boolean);
+    const grantedScopes = (process.env.NEXT_PUBLIC_DERIV_OAUTH_SCOPES || 'trade').split(/\s+/).filter(Boolean);
     const connectableAccounts = accounts.filter((item) => item.status === 'active');
     const accountsToRegister = connectableAccounts.length > 0 ? connectableAccounts : [account];
 
