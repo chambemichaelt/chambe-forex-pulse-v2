@@ -6,6 +6,7 @@ import {
   activateForexPulseUser,
   ensureOwnerUser,
   getForexPulseUser,
+  getForexPulseUserByEmail,
   getFollowerAccountByAccountId,
   registerFollowerAccount,
 } from '@/lib/db';
@@ -169,6 +170,20 @@ export async function GET(request: Request) {
       if (existingAccount) {
         registeredUserId = existingAccount.userId;
         role = existingAccount.role;
+      }
+    }
+
+    /*
+     * Existing customers may have a Forex Pulse profile created
+     * before their first Deriv connection. Match the verified
+     * Deriv account email to that existing profile so they do not
+     * have to register a second time.
+     */
+    if (!registeredUserId && account.email) {
+      const emailUser = await getForexPulseUserByEmail(account.email);
+      if (emailUser && emailUser.role !== 'owner') {
+        registeredUserId = emailUser.id;
+        role = emailUser.role;
       }
     }
 
