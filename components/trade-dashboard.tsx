@@ -130,6 +130,8 @@ export function TradeDashboard() {
   const [executingDemo, setExecutingDemo] = useState(false);
   const [executionMessage, setExecutionMessage] = useState('');
   const [executionOrders, setExecutionOrders] = useState<ExecutionOrder[]>([]);
+  const [derivReport, setDerivReport] = useState<{ open: any[]; closed: any[]; accounts: Array<{ accountId: string; error?: string; closedCount: number }>; truncated: boolean }>({ open: [], closed: [], accounts: [], truncated: false });
+  const [reportLoading, setReportLoading] = useState(false);
   const [authError, setAuthError] = useState('');
 
   useEffect(() => {
@@ -291,6 +293,30 @@ export function TradeDashboard() {
     loadAccounts();
     const interval = setInterval(loadAccounts, 15000);
     return () => clearInterval(interval);
+  }, [loggedIn]);
+
+  useEffect(() => {
+    if (!loggedIn) {
+      setDerivReport({ open: [], closed: [], accounts: [], truncated: false });
+      return;
+    }
+    let cancelled = false;
+    const loadReport = async () => {
+      setReportLoading(true);
+      try {
+        const response = await fetch('/api/deriv/report', { cache: 'no-store' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load Deriv report');
+        if (!cancelled) setDerivReport({ open: data.open ?? [], closed: data.closed ?? [], accounts: data.accounts ?? [], truncated: Boolean(data.truncated) });
+      } catch (error) {
+        if (!cancelled) setActionMessage(error instanceof Error ? error.message : 'Deriv report unavailable');
+      } finally {
+        if (!cancelled) setReportLoading(false);
+      }
+    };
+    loadReport();
+    const interval = setInterval(loadReport, 60000);
+    return () => { cancelled = true; clearInterval(interval); };
   }, [loggedIn]);
 
   useEffect(() => {
@@ -601,12 +627,7 @@ export function TradeDashboard() {
                       const minimum = parseDerivDuration(selected?.minDuration);
                       setForm({ ...form, contractType, ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}) });
                     }}>
-                      {(contractCatalog.length ? contractCatalog : [
-                        { contractType: 'CALL' }, { contractType: 'PUT' },
-                        { contractType: 'MULTUP' }, { contractType: 'MULTDOWN' },
-                        { contractType: 'VANILLALONGCALL' }, { contractType: 'VANILLALONGPUT' },
-                        { contractType: 'ACCU' }, { contractType: 'TURBOSLONG' }, { contractType: 'TURBOSSHORT' },
-                      ]).map((item) => (
+                      {contractCatalog.map((item) => (
                         <option key={item.contractType} value={item.contractType}>{item.contractType}</option>
                       ))}
                     </select>
@@ -623,6 +644,10 @@ export function TradeDashboard() {
                         <input type="checkbox" checked={form.allowEquals} onChange={(event) => setForm({ ...form, allowEquals: event.target.checked })} /> Allow equals
                       </span>
                     </label>
+                  ) : null}
+
+                  {contractCatalog.length === 0 && !catalogLoading ? (
+                    <div className="feed-meta">Deriv has not returned any available contracts for this market. Choose another active market.</div>
                   ) : null}
 
                   <label>
@@ -881,6 +906,45 @@ export function TradeDashboard() {
                   </ul>
                 </div>
               </div>
+            </section>
+
+            <section className="glass-card panel">
+              <div className="panel-header">
+                <h3>Reports · Deriv account history</h3>
+                <span className="live-pill">{reportLoading ? 'Refreshing…' : 'Synced from Deriv'}</span>
+              </div>
+              <div className="stats-grid">
+                <div className="stat-card"><div className="tiny-label">Open positions</div><div className="stat-value">{derivReport.open.length}</div></div>
+                <div className="stat-card"><div className="tiny-label">Closed contracts loaded</div><div className="stat-value">{derivReport.closed.length}</div></div>
+                <div className="stat-card"><div className="tiny-label">3% accrued commission</div><div className="stat-value">{summary.totalCommission.toFixed(2)}</div></div>
+                <div className="stat-card"><div className="tiny-label">Copy-trade volume</div><div className="stat-value">{summary.totalVolume.toFixed(2)}</div></div>
+              </div>
+              {derivReport.accounts.filter((item) => item.error).map((item) => <div key={item.accountId} className="feed-meta">{item.accountId}: {item.error}</div>)}
+              <div className="feed-block">
+                <h4>Open positions</h4>
+                <div className="feed-list">
+                  {derivReport.open.map((trade: any, index: number) => <div className="feed-item" key={String(trade.contract_id ?? index)}>
+                    <div><div className="feed-symbol">{trade.underlying_symbol ?? trade.symbol ?? 'Deriv contract'} · {trade.contract_type ?? '—'}</div><div className="feed-meta">{trade.accountId} · #{trade.contract_id} · Buy {trade.buy_price ?? '—'} · Current {trade.bid_price ?? '—'}</div></div>
+                    <div className="feed-side"><div>{trade.profit ?? '—'} {trade.currency ?? ''}</div><div>OPEN</div></div>
+                  </div>)}
+                  {derivReport.open.length === 0 ? <div className="feed-meta">No open Deriv positions on linked accounts.</div> : null}
+                </div>
+              </div>
+              <div className="feed-block">
+                <h4>Closed contracts · Deriv profit table</h4>
+                <div className="feed-list">
+                  {derivReport.closed.slice(0, 50).map((trade: any, index: number) => {
+                    const pnl = Number(trade.sell_price ?? 0) - Number(trade.buy_price ?? 0);
+                    return <div className="feed-item" key={String(trade.contract_id ?? index)}>
+                      <div><div className="feed-symbol">{trade.underlying_symbol ?? '—'} · {trade.contract_type ?? '—'}</div><div className="feed-meta">{trade.accountId} · #{trade.contract_id} · {trade.longcode ?? trade.shortcode ?? ''}</div><div className="feed-meta">{trade.purchase_time ? new Date(Number(trade.purchase_time) * 1000).toLocaleString() : ''} · Stake {trade.buy_price ?? '—'} · Payout {trade.payout ?? '—'}</div></div>
+                      <div className="feed-side"><div className={pnl >= 0 ? 'gain' : 'loss'}>{pnl.toFixed(2)}</div><div>CLOSED</div></div>
+                    </div>;
+                  })}
+                  {derivReport.closed.length === 0 ? <div className="feed-meta">No closed contracts returned by Deriv for these linked accounts.</div> : null}
+                </div>
+                {derivReport.truncated ? <div className="feed-meta">Deriv returned more than 500 closed contracts. Older history requires paginated loading.</div> : null}
+              </div>
+              <div className="feed-meta">ForexPulse's 3% figure is accrued copy-trading commission, not a deduction from Deriv or a cash withdrawal. Deriv's own profit/loss is shown separately.</div>
             </section>
           </>
         )}
