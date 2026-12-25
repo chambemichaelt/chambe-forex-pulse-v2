@@ -353,6 +353,8 @@ export async function getExecutionOrders(runId: string) {
     profit: row.profit === null ? null : Number(row.profit),
     payout: row.payout === null ? null : Number(row.payout),
     sellPrice: row.sell_price === null ? null : Number(row.sell_price),
+    commissionAmount: Number(row.commission_amount ?? 0),
+    commissionRate: 0.03,
     errorCode: row.error_code,
     errorMessage: row.error_message,
   }));
@@ -385,6 +387,7 @@ export async function getExecutionHistory(
       eo.profit,
       eo.payout,
       eo.sell_price,
+      CASE WHEN eo.status IN ('open', 'closed') THEN ROUND(eo.stake * 0.03, 2) ELSE 0 END AS commission_amount,
       eo.error_code,
       eo.error_message
     FROM execution_runs er
