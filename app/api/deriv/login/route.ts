@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
   oauthUrl.searchParams.set('redirect_uri', REDIRECT_URI);
   const allowedScopes = new Set(['trade', 'account_manage', 'application_read', 'payment']);
   const configuredScopes = (process.env.NEXT_PUBLIC_DERIV_OAUTH_SCOPES || 'trade')
-    .split(/\\s+/)
+    .split(/\s+/)
     .filter((scope) => allowedScopes.has(scope));
   const requestedScopes = configuredScopes.length > 0 ? configuredScopes : ['trade'];
   oauthUrl.searchParams.set('scope', requestedScopes.join(' '));
