@@ -123,6 +123,23 @@ export function TradeDashboard() {
   const [executingDemo, setExecutingDemo] = useState(false);
   const [executionMessage, setExecutionMessage] = useState('');
   const [executionOrders, setExecutionOrders] = useState<ExecutionOrder[]>([]);
+  const [authError, setAuthError] = useState('');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const error = params.get('error');
+    if (!error) return;
+    const messages: Record<string, string> = {
+      access_denied: 'Deriv sign-in was cancelled. Please try again.',
+      token_exchange_failed: 'Deriv authorised the request, but Forex Pulse could not exchange the login code. Please retry once.',
+      no_access_token: 'Deriv did not return an access token. Please retry the connection.',
+      registration_required: 'This Deriv account is not linked to an existing Forex Pulse profile. Please contact the administrator to link it.',
+      owner_setup_required: 'Administrator setup is incomplete. The owner email and Deriv account ID must be configured before the administrator can sign in.',
+      oauth_failed: 'Deriv sign-in returned to Forex Pulse, but account linking failed. The administrator should check the connection configuration.',
+    };
+    setAuthError(messages[error] || 'Sign-in could not be completed. Please contact Forex Pulse support.');
+    window.history.replaceState({}, '', window.location.pathname);
+  }, []);
 
   useEffect(() => {
     // Check authentication and load the Forex Pulse role.
@@ -479,7 +496,8 @@ export function TradeDashboard() {
         {!loggedIn ? (
           <section className="glass-card auth-card">
             <h2>Welcome to Forex Pulse</h2>
-            <p>Already have a Forex Pulse profile? Continue securely with Deriv. We will find your existing profile and connect your account automatically.</p>
+            {authError ? <p className="error-message" role="alert">{authError}</p> : null}
+            <p>Already have a Forex Pulse profile? Continue securely with Deriv. Your linked account will open your existing profile.</p>
             <a href="/api/deriv/login" className="primary-button full button-link">
               Continue with Deriv · Existing Profile
             </a>
