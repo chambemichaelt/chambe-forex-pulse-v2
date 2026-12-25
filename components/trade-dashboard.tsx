@@ -82,7 +82,7 @@ type CurrentUser = {
 
 const defaultForm = {
   symbol: 'R_100',
-  contractType: 'PUT',
+  contractType: 'CALL',
   allowEquals: false,
   amount: 1,
   duration: 5,
