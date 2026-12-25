@@ -188,10 +188,12 @@ export async function GET(request: Request) {
       if (existingOwnerUser?.role === 'owner') {
         registeredUserId = existingOwnerUser.id;
       } else {
-        const ownerEmail = (existingOwnerUser?.email || process.env.OWNER_EMAIL)?.trim().toLowerCase();
-        if (!ownerEmail) {
-          return NextResponse.redirect(`${APP_URL}?error=owner_setup_required`);
-        }
+        // Deriv OAuth and the Options accounts endpoint do not expose an email address.
+        // The configured Deriv account ID is the verified owner identity, so use a
+        // reserved .invalid internal address when no contact email is configured.
+        const ownerEmail =
+          (existingOwnerUser?.email || process.env.OWNER_EMAIL)?.trim().toLowerCase() ||
+          `owner+${account.accountId.toLowerCase()}@forexpulse.invalid`;
         const ownerUser = await ensureOwnerUser({
           email: ownerEmail,
           name: existingOwnerUser?.name || process.env.OWNER_NAME?.trim() || 'Forex Pulse Owner',
