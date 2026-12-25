@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createSession } from '@/lib/session';
-import { getDerivAccountsInfo } from '@/lib/deriv/account';
+import { getDerivAccountsInfo, getDerivUserEmail } from '@/lib/deriv/account';
 import {
   activateForexPulseUser,
   ensureOwnerUser,
@@ -118,6 +118,10 @@ export async function GET(request: Request) {
      * Retrieve the real Deriv account information.
      */
     const accounts = await getDerivAccountsInfo(accessToken);
+    const verifiedDerivEmail = await getDerivUserEmail(accessToken);
+    if (verifiedDerivEmail) {
+      for (const item of accounts) item.email = verifiedDerivEmail;
+    }
     const ownerAccountId = process.env.OWNER_DERIV_ACCOUNT_ID?.trim();
     const account =
       accounts.find((item) => ownerAccountId && item.accountId === ownerAccountId) ||
