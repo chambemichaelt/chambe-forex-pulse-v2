@@ -9,7 +9,7 @@ export const maxDuration = 30;
 
 const API = 'https://api.derivws.com';
 
-async function loadAccountReport(account: any) {
+async function loadAccountReport(account: any, offset: number) {
   const headers: Record<string, string> = { Authorization: `Bearer ${account.accessToken}` };
   if (account.connectionType === 'pat') {
     const appId = process.env.DERIV_PAT_APP_ID?.trim();
@@ -48,7 +48,7 @@ async function loadAccountReport(account: any) {
     });
     const [openResult, closedResult] = await Promise.all([
       request({ portfolio: 1 }),
-      request({ profit_table: 1, description: 1, limit: 500, offset: 0, sort: 'DESC' }),
+      request({ profit_table: 1, description: 1, limit: 500, offset, sort: 'DESC' }),
     ]);
     return {
       accountId: account.accountId,
@@ -86,7 +86,7 @@ export async function GET() {
       closed,
       totalOpen: open.length,
       totalClosed: closed.length,
-      truncated: results.some((result: any) => result.closedCount > result.closed.length),
+      offset,\n      limit: 500,\n      hasMore: results.some((result: any) => result.closedCount > offset + result.closed.length),
     });
   } catch (error) {
     console.error('Deriv account report failed:', error);
