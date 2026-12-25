@@ -225,6 +225,16 @@ export function TradeDashboard() {
     currentUser?.role === 'owner' ||
     currentUser?.role === 'broadcaster';
 
+  const selectedContract = contractCatalog.find((item) => item.contractType === form.contractType);
+  const minContractDuration = parseDerivDuration(selectedContract?.minDuration);
+  const maxContractDuration = parseDerivDuration(selectedContract?.maxDuration);
+  const sameDurationUnit = Boolean(minContractDuration && maxContractDuration && minContractDuration.unit === maxContractDuration.unit);
+  const durationUnits: DerivDurationUnit[] = sameDurationUnit && minContractDuration
+    ? [minContractDuration.unit]
+    : ['t', 's', 'm', 'h', 'd'];
+  const durationMin = sameDurationUnit && minContractDuration ? minContractDuration.quantity : 1;
+  const durationMax = sameDurationUnit && maxContractDuration ? maxContractDuration.quantity : 99999999;
+
   useEffect(() => {
     let cancelled = false;
     setSymbolsLoading(true);
@@ -718,18 +728,17 @@ export function TradeDashboard() {
                   </label>
 
                   <label>
-                    <span>Duration</span>
-                    <input type="number" min="1" max="99999999" value={form.duration} onChange={(event) => setForm({ ...form, duration: Math.max(1, Number(event.target.value) || 1) })} />
+                    <span>Duration {selectedContract?.minDuration || selectedContract?.maxDuration ? `(${selectedContract.minDuration || '—'} to ${selectedContract.maxDuration || '—'})` : ''}</span>
+                    <input type="number" min={durationMin} max={durationMax} value={form.duration} onChange={(event) => setForm({ ...form, duration: Math.min(durationMax, Math.max(durationMin, Number(event.target.value) || durationMin)) })} />
                   </label>
 
                   <label>
                     <span>Duration unit</span>
-                    <select value={form.durationUnit} onChange={(event) => setForm({ ...form, durationUnit: event.target.value as typeof form.durationUnit })}>
-                      <option value="s">Seconds</option>
-                      <option value="m">Minutes</option>
-                      <option value="h">Hours</option>
-                      <option value="d">Days</option>
-                      <option value="t">Ticks</option>
+                    <select value={form.durationUnit} onChange={(event) => {
+                      const unit = event.target.value as typeof form.durationUnit;
+                      setForm({ ...form, durationUnit: unit, duration: unit === minContractDuration?.unit ? Math.max(minContractDuration.quantity, Math.min(maxContractDuration?.quantity ?? 99999999, form.duration)) : form.duration });
+                    }}>
+                      {durationUnits.map((unit) => <option key={unit} value={unit}>{({ s: 'Seconds', m: 'Minutes', h: 'Hours', d: 'Days', t: 'Ticks' } as const)[unit]}</option>)}
                     </select>
                   </label>
 
