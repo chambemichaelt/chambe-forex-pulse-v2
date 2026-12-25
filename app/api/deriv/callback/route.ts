@@ -6,7 +6,6 @@ import {
   activateForexPulseUser,
   ensureOwnerUser,
   getForexPulseUser,
-  getForexPulseUserByEmail,
   getFollowerAccountByAccountId,
   registerFollowerAccount,
 } from '@/lib/db';
