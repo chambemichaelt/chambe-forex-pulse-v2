@@ -62,17 +62,18 @@ async function loadAccountReport(account: any, offset: number) {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const cookieStore = await cookies();
     const sessionId = cookieStore.get('session_id')?.value;
     if (!sessionId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     const session = await getSession(sessionId);
     if (!session?.user) return NextResponse.json({ error: 'Session expired' }, { status: 401 });
+    const offset = Math.max(0, Math.min(1000000, Number(new URL(request.url).searchParams.get('offset') || 0) || 0));
     const accounts = await getUserDerivAccounts(session.user.id);
     const active = accounts.filter((account) => account.status === 'active');
     const results = await Promise.all(active.map(async (account) => {
-      try { return await loadAccountReport(account); }
+      try { return await loadAccountReport(account, offset); }
       catch (error) {
         return { accountId: account.accountId, error: error instanceof Error ? error.message : 'Report unavailable', open: [], closed: [], closedCount: 0 };
       }
@@ -86,7 +87,9 @@ export async function GET() {
       closed,
       totalOpen: open.length,
       totalClosed: closed.length,
-      offset,\n      limit: 500,\n      hasMore: results.some((result: any) => result.closedCount > offset + result.closed.length),
+      offset,
+      limit: 500,
+      hasMore: results.some((result: any) => result.closedCount > offset + result.closed.length),
     });
   } catch (error) {
     console.error('Deriv account report failed:', error);
