@@ -1012,7 +1012,7 @@ export function TradeDashboard() {
                 <h4>Open positions</h4>
                 <div className="feed-list">
                   {derivReport.open.map((trade: any, index: number) => <div className="feed-item" key={String(trade.contract_id ?? index)}>
-                    <div><div className="feed-symbol">{trade.underlying_symbol ?? trade.symbol ?? 'Deriv contract'} · {trade.contract_type ?? '—'}</div><div className="feed-meta">{trade.accountId} · #{trade.contract_id} · Buy {trade.buy_price ?? '—'} · Current {trade.bid_price ?? '—'}</div></div>
+                    <div><div className="feed-symbol">{trade.underlying_symbol ?? trade.symbol ?? 'Deriv contract'} · {trade.contract_type ?? '—'}</div><div className="feed-meta">{trade.accountId} · #{trade.contract_id} · Buy {trade.buy_price ?? '—'} · Current {trade.bid_price ?? '—'}</div>{executionOrders.find((order) => order.contractId === Number(trade.contract_id) && order.accountId === trade.accountId)?.commissionAmount ? <div className="feed-meta">ForexPulse 3% commission: {executionOrders.find((order) => order.contractId === Number(trade.contract_id) && order.accountId === trade.accountId)?.commissionAmount.toFixed(2)}</div> : null}</div>
                     <div className="feed-side"><div>{trade.profit ?? '—'} {trade.currency ?? ''}</div><div>OPEN</div></div>
                   </div>)}
                   {derivReport.open.length === 0 ? <div className="feed-meta">No open Deriv positions on linked accounts.</div> : null}
@@ -1024,7 +1024,7 @@ export function TradeDashboard() {
                   {derivReport.closed.slice(0, 50).map((trade: any, index: number) => {
                     const pnl = Number(trade.sell_price ?? 0) - Number(trade.buy_price ?? 0);
                     return <div className="feed-item" key={String(trade.contract_id ?? index)}>
-                      <div><div className="feed-symbol">{trade.underlying_symbol ?? '—'} · {trade.contract_type ?? '—'}</div><div className="feed-meta">{trade.accountId} · #{trade.contract_id} · {trade.longcode ?? trade.shortcode ?? ''}</div><div className="feed-meta">{trade.purchase_time ? new Date(Number(trade.purchase_time) * 1000).toLocaleString() : ''} · Stake {trade.buy_price ?? '—'} · Payout {trade.payout ?? '—'}</div></div>
+                      <div><div className="feed-symbol">{trade.underlying_symbol ?? '—'} · {trade.contract_type ?? '—'}</div><div className="feed-meta">{trade.accountId} · #{trade.contract_id} · {trade.longcode ?? trade.shortcode ?? ''}</div><div className="feed-meta">{trade.purchase_time ? new Date(Number(trade.purchase_time) * 1000).toLocaleString() : ''} · Stake {trade.buy_price ?? '—'} · Payout {trade.payout ?? '—'}</div>{executionOrders.find((order) => order.contractId === Number(trade.contract_id) && order.accountId === trade.accountId)?.commissionAmount ? <div className="feed-meta">ForexPulse 3% commission: {executionOrders.find((order) => order.contractId === Number(trade.contract_id) && order.accountId === trade.accountId)?.commissionAmount.toFixed(2)}</div> : <div className="feed-meta">No ForexPulse copy fee recorded for this contract.</div>}</div>
                       <div className="feed-side"><div className={pnl >= 0 ? 'gain' : 'loss'}>{pnl.toFixed(2)}</div><div>CLOSED</div></div>
                     </div>;
                   })}
