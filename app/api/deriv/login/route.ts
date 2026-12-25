@@ -33,7 +33,12 @@ export async function GET(request: NextRequest) {
   oauthUrl.searchParams.set('response_type', 'code');
   oauthUrl.searchParams.set('client_id', APP_ID);
   oauthUrl.searchParams.set('redirect_uri', REDIRECT_URI);
-  oauthUrl.searchParams.set('scope', 'trade');
+  const allowedScopes = new Set(['trade', 'account_manage', 'application_read', 'payment']);
+  const configuredScopes = (process.env.NEXT_PUBLIC_DERIV_OAUTH_SCOPES || 'trade')
+    .split(/\\s+/)
+    .filter((scope) => allowedScopes.has(scope));
+  const requestedScopes = configuredScopes.length > 0 ? configuredScopes : ['trade'];
+  oauthUrl.searchParams.set('scope', requestedScopes.join(' '));
   oauthUrl.searchParams.set('state', state);
   oauthUrl.searchParams.set('code_challenge', codeChallenge);
   oauthUrl.searchParams.set('code_challenge_method', 'S256');
