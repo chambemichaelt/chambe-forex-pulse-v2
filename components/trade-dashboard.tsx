@@ -119,6 +119,8 @@ export function TradeDashboard() {
   });
   const [form, setForm] = useState(defaultForm);
   const [contractCatalog, setContractCatalog] = useState<Array<{ contractType: string; category?: string; minDuration?: string; maxDuration?: string; barriers?: number }>>([]);
+  const [activeSymbols, setActiveSymbols] = useState<Array<{ symbol: string; displayName: string; market?: string; submarket?: string }>>([]);
+  const [symbolsLoading, setSymbolsLoading] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
@@ -214,6 +216,29 @@ export function TradeDashboard() {
   const canBroadcast =
     currentUser?.role === 'owner' ||
     currentUser?.role === 'broadcaster';
+
+  useEffect(() => {
+    let cancelled = false;
+    setSymbolsLoading(true);
+    fetch('/api/deriv/symbols', { cache: 'no-store' })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load Deriv markets');
+        return Array.isArray(data.symbols) ? data.symbols : [];
+      })
+      .then((symbols) => {
+        if (cancelled) return;
+        setActiveSymbols(symbols);
+        if (symbols.length) {
+          setForm((current) => symbols.some((item: any) => item.symbol === current.symbol)
+            ? current
+            : { ...current, symbol: symbols[0].symbol });
+        }
+      })
+      .catch(() => { if (!cancelled) setActiveSymbols([]); })
+      .finally(() => { if (!cancelled) setSymbolsLoading(false); });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -559,14 +584,11 @@ export function TradeDashboard() {
                 <div className="trade-form-grid">
                   <label>
                     <span>Symbol</span>
-                    <select value={form.symbol} onChange={(event) => setForm({ ...form, symbol: event.target.value })}>
-                      <option value="R_100">Volatility 100</option>
-                      <option value="R_75">Volatility 75</option>
-                      <option value="1HZ100V">Volatility 100 (1s)</option>
-                      <option value="frxEURUSD">EUR/USD</option>
-                      <option value="frxGBPUSD">GBP/USD</option>
-                      <option value="frxUSDJPY">USD/JPY</option>
-                      <option value="cryBTCUSD">BTC/USD</option>
+                    <select value={form.symbol} onChange={(event) => setForm({ ...form, symbol: event.target.value })} disabled={symbolsLoading || activeSymbols.length === 0}>
+                      {activeSymbols.map((item) => (
+                        <option key={item.symbol} value={item.symbol}>{item.displayName}</option>
+                      ))}
+                      {activeSymbols.length === 0 ? <option value={form.symbol}>{symbolsLoading ? 'Loading Deriv markets…' : form.symbol}</option> : null}
                     </select>
                   </label>
 
