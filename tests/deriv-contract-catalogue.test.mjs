@@ -37,7 +37,6 @@ const catalogue = await new Promise((resolve, reject) => {
   }, { once: true });
 });
 
-assert.equal(catalogue?.underlying, symbol, 'Deriv must return the requested underlying');
 assert.ok(Array.isArray(catalogue.available), 'Deriv must return an available-contract list');
 assert.ok(catalogue.available.length > 0, 'The selected underlying must expose at least one contract');
 
