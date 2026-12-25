@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createSession } from '@/lib/session';
-import { getDerivAccountsInfo, getDerivUserEmail } from '@/lib/deriv/account';
+import { getDerivAccountsInfo } from '@/lib/deriv/account';
 import {
   activateForexPulseUser,
   ensureOwnerUser,
@@ -118,10 +118,6 @@ export async function GET(request: Request) {
      * Retrieve the real Deriv account information.
      */
     const accounts = await getDerivAccountsInfo(accessToken);
-    const verifiedDerivEmail = await getDerivUserEmail(accessToken);
-    if (verifiedDerivEmail) {
-      for (const item of accounts) item.email = verifiedDerivEmail;
-    }
     const ownerAccountId = process.env.OWNER_DERIV_ACCOUNT_ID?.trim();
     const account =
       accounts.find((item) => ownerAccountId && item.accountId === ownerAccountId) ||
@@ -174,20 +170,6 @@ export async function GET(request: Request) {
       if (existingAccount) {
         registeredUserId = existingAccount.userId;
         role = existingAccount.role;
-      }
-    }
-
-    /*
-     * Existing customers may have a Forex Pulse profile created
-     * before their first Deriv connection. Match the verified
-     * Deriv account email to that existing profile so they do not
-     * have to register a second time.
-     */
-    if (!registeredUserId && account.email) {
-      const emailUser = await getForexPulseUserByEmail(account.email);
-      if (emailUser && emailUser.role !== 'owner') {
-        registeredUserId = emailUser.id;
-        role = emailUser.role;
       }
     }
 
@@ -249,6 +231,7 @@ export async function GET(request: Request) {
      * The access token is encrypted before storage and is never
      * returned to the browser.
      */
+    const grantedScopes = (process.env.NEXT_PUBLIC_DERIV_OAUTH_SCOPES || 'trade').split(/\\s+/).filter(Boolean);
     const connectableAccounts = accounts.filter((item) => item.status === 'active');
     const accountsToRegister = connectableAccounts.length > 0 ? connectableAccounts : [account];
 
@@ -259,7 +242,7 @@ export async function GET(request: Request) {
         loginId: linkedAccount.loginId,
         accountId: linkedAccount.accountId,
         accessToken,
-        scopes: ['trade', 'account_manage'],
+        scopes: grantedScopes,
         role,
       });
     }
