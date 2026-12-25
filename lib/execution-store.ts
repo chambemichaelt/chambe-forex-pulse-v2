@@ -421,6 +421,8 @@ export async function getExecutionHistory(
     profit: row.profit === null ? null : Number(row.profit),
     payout: row.payout === null ? null : Number(row.payout),
     sellPrice: row.sell_price === null ? null : Number(row.sell_price),
+    commissionAmount: Number(row.commission_amount ?? 0),
+    commissionRate: 0.03,
     errorCode: row.error_code,
     errorMessage: row.error_message,
   }));
