@@ -204,8 +204,10 @@ async function recoverPurchaseFromStatement(
       const normalizedDescriptor = descriptor.replace(/[^A-Z0-9]/g, '');
       const normalizedContractType = signal.contractType.replace(/[^A-Z0-9]/g, '');
       const contractAliases: Record<string, string[]> = {
-        CALL: ['CALL', 'RISE'],
-        PUT: ['PUT', 'FALL'],
+        CALL: ['CALL', 'FALL'],
+        PUT: ['PUT', 'RISE'],
+        CALLE: ['CALLE', 'FALL', 'EQUAL'],
+        PUTE: ['PUTE', 'RISE', 'EQUAL'],
         MULTUP: ['MULTUP', 'MULTIPLIERUP'],
         MULTDOWN: ['MULTDOWN', 'MULTIPLIERDOWN'],
         ACCU: ['ACCU', 'ACCUMULATOR'],
