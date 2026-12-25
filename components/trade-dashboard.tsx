@@ -82,7 +82,8 @@ type CurrentUser = {
 
 const defaultForm = {
   symbol: 'R_100',
-  contractType: 'CALL',
+  contractType: 'PUT',
+  allowEquals: false,
   amount: 1,
   duration: 5,
   durationUnit: 'm' as 's' | 'm' | 'h' | 'd' | 't',
@@ -404,7 +405,7 @@ export function TradeDashboard() {
         body: JSON.stringify({
           signalId: crypto.randomUUID(),
           symbol: form.symbol,
-          contractType: form.contractType,
+          contractType: form.allowEquals && form.contractType === 'PUT' ? 'PUTE' : form.allowEquals && form.contractType === 'CALL' ? 'CALLE' : form.contractType,
           stake: form.amount,
           contractParameters: {
             duration: form.duration,
@@ -610,6 +611,19 @@ export function TradeDashboard() {
                       ))}
                     </select>
                   </label>
+
+                  {form.contractType === 'CALL' || form.contractType === 'PUT' ? (
+                    <label>
+                      <span>Direction</span>
+                      <div className="mode-switches">
+                        <button type="button" className={form.contractType === 'PUT' ? 'mode-button active' : 'mode-button'} onClick={() => setForm({ ...form, contractType: 'PUT' })}>Rise</button>
+                        <button type="button" className={form.contractType === 'CALL' ? 'mode-button active' : 'mode-button'} onClick={() => setForm({ ...form, contractType: 'CALL' })}>Fall</button>
+                      </div>
+                      <span className="feed-meta">
+                        <input type="checkbox" checked={form.allowEquals} onChange={(event) => setForm({ ...form, allowEquals: event.target.checked })} /> Allow equals
+                      </span>
+                    </label>
+                  ) : null}
 
                   <label>
                     <span>Demo stake</span>
