@@ -55,6 +55,10 @@ type ExecutionOrder = {
   payout: number | null;
   errorMessage: string | null;
   createdAt: string;
+  commissionAmount: number;
+  commissionRate: number;
+  transactionId?: number | null;
+  buyPrice?: number | null;
 };
 
 type LinkedFollower = {
@@ -712,6 +716,7 @@ export function TradeDashboard() {
                           <div className="feed-symbol">{order.symbol} · {order.direction}</div>
                           <div className="feed-meta">{order.accountId} · {order.stake} {order.currency} · {new Date(order.createdAt).toLocaleString()}</div>
                           <div className="feed-meta">{order.errorMessage || (order.contractId ? `Contract #${order.contractId}` : 'No contract ID')}{order.status === 'closed' && order.profit !== null ? ` · P/L ${order.profit.toFixed(2)} ${order.currency}` : ''}</div>
+                          {order.commissionAmount > 0 ? <div className="feed-meta">3% commission accrued: {order.commissionAmount.toFixed(2)} {order.currency}</div> : null}
                         </div>
                         <div className="feed-side">
                           <div>{order.status.toUpperCase()}</div>
@@ -719,6 +724,46 @@ export function TradeDashboard() {
                       </div>
                     ))}
                     {executionOrders.length === 0 ? <div className="feed-meta">No demo execution history yet.</div> : null}
+                  </div>
+                </div>
+
+                <div className="feed-block">
+                  <h4>Closed orders</h4>
+                  <div className="feed-list">
+                    {executionOrders.filter((order) => order.status === 'closed').slice(0, 10).map((order) => (
+                      <div key={`closed:${order.runId}:${order.accountId}`} className="feed-item">
+                        <div>
+                          <div className="feed-symbol">{order.symbol} · {order.direction}</div>
+                          <div className="feed-meta">{order.accountId} · Contract #{order.contractId ?? '—'} · {new Date(order.createdAt).toLocaleString()}</div>
+                          <div className="feed-meta">P/L: {order.profit === null ? 'Pending' : `${order.profit.toFixed(2)} ${order.currency}`} · Commission: {order.commissionAmount.toFixed(2)} {order.currency}</div>
+                        </div>
+                        <div className="feed-side"><div>CLOSED</div></div>
+                      </div>
+                    ))}
+                    {executionOrders.every((order) => order.status !== 'closed') ? <div className="feed-meta">No closed orders recorded yet.</div> : null}
+                  </div>
+                </div>
+
+                <div className="feed-block">
+                  <h4>Commission earned · 3%</h4>
+                  <div className="feed-list">
+                    <div className="feed-item">
+                      <div>
+                        <div className="feed-symbol">Accrued commission</div>
+                        <div className="feed-meta">Calculated only on verified copied demo orders. No money is deducted while live execution is off.</div>
+                      </div>
+                      <div className="feed-side"><div>{summary.totalCommission.toFixed(2)}</div></div>
+                    </div>
+                    {executionOrders.filter((order) => order.commissionAmount > 0).slice(0, 10).map((order) => (
+                      <div key={`fee:${order.runId}:${order.accountId}`} className="feed-item">
+                        <div>
+                          <div className="feed-symbol">{order.accountId} · {order.symbol}</div>
+                          <div className="feed-meta">{new Date(order.createdAt).toLocaleString()} · {order.status.toUpperCase()}</div>
+                        </div>
+                        <div className="feed-side"><div>{order.commissionAmount.toFixed(2)} {order.currency}</div></div>
+                      </div>
+                    ))}
+                    {executionOrders.every((order) => order.commissionAmount <= 0) ? <div className="feed-meta">Commission will appear here after a copied demo order is confirmed.</div> : null}
                   </div>
                 </div>
               </div>
