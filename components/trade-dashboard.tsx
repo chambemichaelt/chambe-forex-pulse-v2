@@ -298,7 +298,7 @@ export function TradeDashboard() {
   useEffect(() => {
     let cancelled = false;
     setCatalogLoading(true);
-    fetch(`/api/deriv/contracts?symbol=${encodeURIComponent(form.symbol)}`, { cache: 'no-store' })
+    fetch(`/api/deriv/contracts?symbol=${encodeURIComponent(form.symbol)}&accountId=${encodeURIComponent(currentUser?.accountId || '')}`, { cache: 'no-store' })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Unable to load Deriv contract catalogue');
@@ -334,7 +334,7 @@ export function TradeDashboard() {
         if (!cancelled) setCatalogLoading(false);
       });
     return () => { cancelled = true; };
-  }, [form.symbol]);
+  }, [form.symbol, currentUser?.accountId]);
 
   useEffect(() => {
     if (!loggedIn || !form.symbol || !form.contractType || contractCatalog.length === 0) {
