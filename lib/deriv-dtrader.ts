@@ -113,7 +113,9 @@ export function getDTraderContractGroups<T extends { contractType: string }>(con
 }
 
 export function contractNeedsDuration(item?: DerivContractCatalogueItem | null): boolean {
-  return Boolean(item?.minDuration || item?.maxDuration);
+  if (!item) return false;
+  if (['MULTUP', 'MULTDOWN', 'ACCU'].includes(item.contractType)) return false;
+  return Boolean(item.minDuration || item.maxDuration);
 }
 
 export function contractNeedsBarrier(item?: DerivContractCatalogueItem | null): boolean {
