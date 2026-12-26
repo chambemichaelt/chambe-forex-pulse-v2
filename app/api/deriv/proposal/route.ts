@@ -74,6 +74,8 @@ export async function POST(request: Request) {
     const amount = Number(body.amount);
     const hasDuration = body.duration !== undefined && body.duration !== null;
     const duration = hasDuration ? Number(body.duration) : undefined;
+    const dateExpiry = body.dateExpiry === undefined || body.dateExpiry === null ? undefined : Number(body.dateExpiry);
+    const hasExpiry = Number.isInteger(dateExpiry) && Number(dateExpiry) > Math.floor(Date.now() / 1000);
     const durationUnit = typeof body.durationUnit === 'string' ? body.durationUnit : 'm';
     if (!/^[A-Z0-9_]{2,30}$/.test(symbol) || !/^[A-Z_]{2,30}$/.test(contractType)) {
       return NextResponse.json({ error: 'Select a valid Deriv market and contract.' }, { status: 400 });
@@ -81,7 +83,7 @@ export async function POST(request: Request) {
     if (!/^[A-Z0-9]{5,20}$/.test(accountId)) {
       return NextResponse.json({ error: 'A linked Deriv account is required to quote this contract.' }, { status: 400 });
     }
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 10000 || (hasDuration && (!Number.isFinite(duration) || Number(duration) <= 0 || Number(duration) > 99999999))) {
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 10000 || (hasDuration && (!Number.isFinite(duration) || Number(duration) <= 0 || Number(duration) > 99999999)) || (dateExpiry !== undefined && !hasExpiry)) {
       return NextResponse.json({ error: 'Stake and duration must be greater than zero.' }, { status: 400 });
     }
     if (!/^[A-Z0-9]{2,20}$/.test(currency) || !['s','m','h','d','t'].includes(durationUnit)) {
@@ -96,6 +98,7 @@ export async function POST(request: Request) {
       amount, basis: 'stake', contract_type: contractType, currency,
       underlying_symbol: symbol,
       ...(hasDuration ? { duration, duration_unit: durationUnit } : {}),
+      ...(hasExpiry ? { date_expiry: dateExpiry } : {}),
     };
     for (const key of ['barrier','barrier2','cancellation','multiplier','growth_rate','selected_tick','payout_per_point','limit_order']) {
       if (body.parameters?.[key] !== undefined && body.parameters[key] !== '') parameters[key] = body.parameters[key];
