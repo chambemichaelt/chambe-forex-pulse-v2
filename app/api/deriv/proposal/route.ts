@@ -121,6 +121,7 @@ export async function POST(request: Request) {
       cancellation: proposal.cancellation ?? null,
       limitOrder: proposal.limit_order ?? null,
       contractDetails: proposal.contract_details ?? null,
+      validationParams: proposal.validation_params ?? null,
       accumulatorInfo: {
         highBarrier: proposal.high_barrier ?? null,
         lowBarrier: proposal.low_barrier ?? null,
