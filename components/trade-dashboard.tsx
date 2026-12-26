@@ -358,21 +358,18 @@ export function TradeDashboard() {
             : contracts[0];
           const minimum = parseDerivDuration(selected?.minDuration || undefined);
           const multiplierDefault = Number(selected?.multiplierRange?.[0]);
-          const growthDefault = Number(selected?.growthRateRange?.includes(current.growthRate) ? current.growthRate : selected?.growthRateRange?.includes(0.03) ? 0.03 : selected?.growthRateRange?.[0]);
+          const growthDefault = Number(selected?.growthRateRange?.includes(current.growthRate) ? current.growthRate : selected?.growthRateRange?.[0]);
           const payoutDefault = Number(selected?.payoutChoices?.length ? selected.payoutChoices[Math.floor(selected.payoutChoices.length / 2)] : undefined);
-          const stakeDefault = Number(selected?.defaultStake);
+          const stakeDefault = Number(selected?.defaultStake ?? selected?.minStake);
           return {
             ...current,
             contractType: selected?.contractType || '',
             ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}),
-            ...(Number.isFinite(multiplierDefault) && multiplierDefault > 0 ? { multiplier: multiplierDefault } : {}),
-            ...(Number.isFinite(growthDefault) && growthDefault > 0 ? { growthRate: growthDefault } : {}),
-            ...(Number.isFinite(payoutDefault) && payoutDefault > 0 ? { payoutPerPoint: payoutDefault } : {}),
-            ...(Number.isFinite(stakeDefault) && stakeDefault > 0 ? { amount: Math.min(Number(selected?.maxStake ?? stakeBounds.max ?? 10000), Math.max(Number(selected?.minStake ?? stakeBounds.min ?? 0.35), stakeDefault)) } : {}),
             multiplier: Number.isFinite(multiplierDefault) && multiplierDefault > 0 ? multiplierDefault : 0,
             growthRate: Number.isFinite(growthDefault) && growthDefault > 0 ? growthDefault : 0,
             payoutPerPoint: Number.isFinite(payoutDefault) && payoutDefault > 0 ? payoutDefault : 0,
-            barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[Math.floor(selected.barrierChoices.length / 2)] : selected?.barrier || selected?.highBarrier) ?? ''),
+            amount: Number.isFinite(stakeDefault) && stakeDefault > 0 ? Math.min(Number(selected?.maxStake ?? stakeDefault), Math.max(Number(selected?.minStake ?? stakeDefault), stakeDefault)) : 0,
+            barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[0] : ['VANILLALONGCALL','VANILLALONGPUT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[0] : selected?.barrier || selected?.highBarrier) ?? ''),
             barrier2: selected?.contractType === 'ACCU' ? '' : String(selected?.lowBarrier ?? ''),
             ...(selected?.expiryType === 'endtime' ? { expiryDate: new Date(Date.now() + (minimum?.unit === 'd' ? minimum.quantity : 1) * 86400000).toISOString().slice(0, 10), expiryTime: '23:59' } : {}),
           };
@@ -892,9 +889,10 @@ export function TradeDashboard() {
                                   barrier2: selected?.contractType === 'ACCU' ? '' : String(selected?.lowBarrier ?? ''),
                                   ...(selected?.expiryType === 'endtime' ? { expiryDate: new Date(Date.now() + (minimum?.unit === 'd' ? minimum.quantity : 1) * 86400000).toISOString().slice(0, 10), expiryTime: '23:59' } : {}),
                                   allowEquals: firstChoice.contractType === 'CALLE' || firstChoice.contractType === 'PUTE',
-                                  ...(Number(selected?.multiplierRange?.[0]) > 0 ? { multiplier: Number(selected?.multiplierRange?.[0]) } : {}),
-                                  ...(Number(selected?.growthRateRange?.[0]) > 0 ? { growthRate: Number(selected?.growthRateRange?.[0]) } : {}),
-                                  ...(Number(selected?.payoutChoices?.length ? selected.payoutChoices[Math.floor(selected.payoutChoices.length / 2)] : undefined) > 0 ? { payoutPerPoint: Number(selected?.payoutChoices?.[Math.floor((selected?.payoutChoices?.length ?? 1) / 2)]) } : {}),
+                                  multiplier: Number(selected?.multiplierRange?.[0]) > 0 ? Number(selected?.multiplierRange?.[0]) : 0,
+                                  growthRate: Number(selected?.growthRateRange?.[0]) > 0 ? Number(selected?.growthRateRange?.[0]) : 0,
+                                  payoutPerPoint: Number(selected?.payoutChoices?.[0]) > 0 ? Number(selected?.payoutChoices?.[0]) : 0,
+                                  amount: Number(selected?.defaultStake ?? selected?.minStake) > 0 ? Number(selected?.defaultStake ?? selected?.minStake) : 0,
                                   takeProfit: '', stopLoss: '', cancellation: ''
                                 }));
                                 setContractPickerOpen(false);
