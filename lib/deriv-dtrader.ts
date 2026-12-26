@@ -31,8 +31,8 @@ export type DTraderContractGroup =
 type ContractPresentation = { label: string; group: DTraderContractGroup; direction?: 'up' | 'down' };
 
 const PRESENTATION: Record<string, ContractPresentation> = {
-  MULTUP: { label: 'Multipliers · Up', group: 'Multipliers', direction: 'up' },
-  MULTDOWN: { label: 'Multipliers · Down', group: 'Multipliers', direction: 'down' },
+  MULTUP: { label: 'Multipliers', group: 'Multipliers', direction: 'up' },
+  MULTDOWN: { label: 'Multipliers', group: 'Multipliers', direction: 'down' },
   CALL: { label: 'Rise', group: 'Ups & Downs', direction: 'up' },
   PUT: { label: 'Fall', group: 'Ups & Downs', direction: 'down' },
   CALLE: { label: 'Rise (Allow equals)', group: 'Ups & Downs', direction: 'up' },
@@ -74,6 +74,34 @@ export const DTRADER_GROUP_ORDER: DTraderContractGroup[] = [
 
 export function getDTraderContractPresentation(contractType: string): ContractPresentation {
   return PRESENTATION[contractType] ?? { label: contractType, group: 'Other' };
+}
+
+export type DTraderContractFamily = { label: string; group: DTraderContractGroup; contractTypes: string[]; choices: Array<{ contractType: string; label: string }> };
+const FAMILY_DEFINITIONS: DTraderContractFamily[] = [
+  { label: 'Multipliers', group: 'Multipliers', contractTypes: ['MULTUP','MULTDOWN'], choices: [{ contractType: 'MULTUP', label: 'Up' }, { contractType: 'MULTDOWN', label: 'Down' }] },
+  { label: 'Rise/Fall', group: 'Ups & Downs', contractTypes: ['CALL','PUT','CALLE','PUTE'], choices: [{ contractType: 'CALL', label: 'Rise' }, { contractType: 'PUT', label: 'Fall' }] },
+  { label: 'Higher/Lower', group: 'Ups & Downs', contractTypes: ['HIGHER','LOWER'], choices: [{ contractType: 'HIGHER', label: 'Higher' }, { contractType: 'LOWER', label: 'Lower' }] },
+  { label: 'Touch/No Touch', group: 'Highs & Lows', contractTypes: ['ONETOUCH','NOTOUCH'], choices: [{ contractType: 'ONETOUCH', label: 'Touch' }, { contractType: 'NOTOUCH', label: 'No Touch' }] },
+  { label: 'Ends Between/Outside', group: 'Highs & Lows', contractTypes: ['EXPIRYRANGE','EXPIRYRANGEE'], choices: [{ contractType: 'EXPIRYRANGE', label: 'Ends Between' }, { contractType: 'EXPIRYRANGEE', label: 'Ends Outside' }] },
+  { label: 'Stays Between/Goes Outside', group: 'Highs & Lows', contractTypes: ['RANGE','EXPIRYMISS'], choices: [{ contractType: 'RANGE', label: 'Stays Between' }, { contractType: 'EXPIRYMISS', label: 'Goes Outside' }] },
+  { label: 'Matches/Differs', group: 'Digits', contractTypes: ['DIGITMATCH','DIGITDIFF'], choices: [{ contractType: 'DIGITMATCH', label: 'Matches' }, { contractType: 'DIGITDIFF', label: 'Differs' }] },
+  { label: 'Even/Odd', group: 'Digits', contractTypes: ['DIGITEVEN','DIGITODD'], choices: [{ contractType: 'DIGITEVEN', label: 'Even' }, { contractType: 'DIGITODD', label: 'Odd' }] },
+  { label: 'Over/Under', group: 'Digits', contractTypes: ['DIGITOVER','DIGITUNDER'], choices: [{ contractType: 'DIGITOVER', label: 'Over' }, { contractType: 'DIGITUNDER', label: 'Under' }] },
+  { label: 'Call/Put', group: 'Vanillas', contractTypes: ['VANILLALONGCALL','VANILLALONGPUT'], choices: [{ contractType: 'VANILLALONGCALL', label: 'Call' }, { contractType: 'VANILLALONGPUT', label: 'Put' }] },
+  { label: 'Turbo Up/Down', group: 'Turbo', contractTypes: ['TURBOSLONG','TURBOSSHORT'], choices: [{ contractType: 'TURBOSLONG', label: 'Up' }, { contractType: 'TURBOSSHORT', label: 'Down' }] },
+  { label: 'Accumulators', group: 'Accumulators', contractTypes: ['ACCU'], choices: [{ contractType: 'ACCU', label: 'Accumulators' }] },
+];
+
+export function getDTraderContractFamilies<T extends { contractType: string }>(contracts: T[]) {
+  const available = new Set(contracts.map((item) => item.contractType));
+  const families = FAMILY_DEFINITIONS.map((family) => ({ ...family, choices: family.choices.filter((choice) => available.has(choice.contractType)) })).filter((family) => family.choices.length > 0);
+  const known = new Set(FAMILY_DEFINITIONS.flatMap((family) => family.contractTypes));
+  const other = contracts.filter((item) => !known.has(item.contractType)).map((item) => ({ label: getDTraderContractPresentation(item.contractType).label, group: 'Other' as const, contractTypes: [item.contractType], choices: [{ contractType: item.contractType, label: getDTraderContractPresentation(item.contractType).label }] }));
+  return [...families, ...other];
+}
+
+export function getDTraderFamilyForContract(contractType: string): DTraderContractFamily {
+  return FAMILY_DEFINITIONS.find((family) => family.contractTypes.includes(contractType)) ?? { label: getDTraderContractPresentation(contractType).label, group: 'Other', contractTypes: [contractType], choices: [{ contractType, label: getDTraderContractPresentation(contractType).label }] };
 }
 
 export function getDTraderContractGroups<T extends { contractType: string }>(contracts: T[]) {
