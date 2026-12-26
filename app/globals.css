@@ -779,3 +779,29 @@ input {
   font-size: 17px;
   cursor: pointer;
 }
+
+
+.dtrader-duration-presets,
+.dtrader-value-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.dtrader-duration-presets button,
+.dtrader-value-chips button {
+  min-width: 34px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgba(30, 41, 59, .72);
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+.dtrader-duration-presets button.active,
+.dtrader-value-chips button.active {
+  border-color: var(--primary);
+  background: rgba(37, 99, 235, .24);
+  color: #dbeafe;
+}
