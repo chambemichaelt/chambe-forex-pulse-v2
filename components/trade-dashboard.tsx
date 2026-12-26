@@ -282,6 +282,22 @@ export function TradeDashboard() {
   const stakePresetValues = getDTraderStakePresets(form.contractType).filter((value) => value >= stakeMin && value <= stakeMax);
 
   useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('forexpulse:dtrader-favourites');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) setFavoriteSymbols(parsed.filter((item) => typeof item === 'string'));
+      }
+    } catch { /* ignore unavailable local storage */ }
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('forexpulse:dtrader-favourites', JSON.stringify(favoriteSymbols));
+    } catch { /* ignore unavailable local storage */ }
+  }, [favoriteSymbols]);
+
+  useEffect(() => {
     let cancelled = false;
     setSymbolsLoading(true);
     fetch('/api/deriv/symbols', { cache: 'no-store' })
