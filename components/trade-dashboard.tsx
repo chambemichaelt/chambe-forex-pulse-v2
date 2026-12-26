@@ -345,7 +345,7 @@ export function TradeDashboard() {
           const minimum = parseDerivDuration(selected?.minDuration || undefined);
           const multiplierDefault = Number(selected?.multiplierRange?.[0]);
           const growthDefault = Number(selected?.growthRateRange?.includes(current.growthRate) ? current.growthRate : selected?.growthRateRange?.includes(0.03) ? 0.03 : selected?.growthRateRange?.[0]);
-          const payoutDefault = Number(selected?.payoutChoices?.[0]);
+          const payoutDefault = Number(selected?.payoutChoices?.length ? selected.payoutChoices[Math.floor(selected.payoutChoices.length / 2)] : undefined);
           const stakeDefault = Number(selected?.defaultStake);
           return {
             ...current,
@@ -857,7 +857,7 @@ export function TradeDashboard() {
                                   allowEquals: firstChoice.contractType === 'CALLE' || firstChoice.contractType === 'PUTE',
                                   ...(Number(selected?.multiplierRange?.[0]) > 0 ? { multiplier: Number(selected?.multiplierRange?.[0]) } : {}),
                                   ...(Number(selected?.growthRateRange?.[0]) > 0 ? { growthRate: Number(selected?.growthRateRange?.[0]) } : {}),
-                                  ...(Number(selected?.displayNumberOfContracts ?? selected?.payoutChoices?.[0]) > 0 ? { payoutPerPoint: Number(selected?.displayNumberOfContracts ?? selected?.payoutChoices?.[0]) } : {}),
+                                  ...(Number(selected?.payoutChoices?.length ? selected.payoutChoices[Math.floor(selected.payoutChoices.length / 2)] : undefined) > 0 ? { payoutPerPoint: Number(selected?.payoutChoices?.[Math.floor((selected?.payoutChoices?.length ?? 1) / 2)]) } : {}),
                                   takeProfit: '', stopLoss: '', cancellation: ''
                                 }));
                                 setContractPickerOpen(false);
