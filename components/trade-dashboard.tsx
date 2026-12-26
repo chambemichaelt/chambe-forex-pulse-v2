@@ -142,7 +142,7 @@ export function TradeDashboard() {
   const [reportLoading, setReportLoading] = useState(false);
   const [reportOffset, setReportOffset] = useState(0);
   const [reportHasMore, setReportHasMore] = useState(false);
-  const [quote, setQuote] = useState<{ askPrice: number; payout: number | null; spot: number | null; longcode: string; currency: string; commission?: number | null; cancellation?: any; limitOrder?: any; contractDetails?: any } | null>(null);
+  const [quote, setQuote] = useState<{ askPrice: number; payout: number | null; spot: number | null; longcode: string; currency: string; commission?: number | null; cancellation?: any; limitOrder?: any; contractDetails?: any; accumulatorInfo?: any } | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState('');
   const [authError, setAuthError] = useState('');
@@ -378,6 +378,7 @@ export function TradeDashboard() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             symbol: form.symbol,
+            accountId: currentUser?.accountId,
             contractType,
             amount: form.amount,
             ...(contractNeedsDuration(selectedContract) ? { duration: form.duration, durationUnit: form.durationUnit } : {}),
@@ -398,7 +399,7 @@ export function TradeDashboard() {
       }
     }, 450);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [loggedIn, form.symbol, form.contractType, form.allowEquals, form.amount, form.duration, form.durationUnit, form.multiplier, form.growthRate, form.barrier, form.barrier2, form.cancellation, form.takeProfit, form.stopLoss, form.selectedTick, form.payoutPerPoint, currentUser?.currency, contractCatalog.length]);
+  }, [loggedIn, form.symbol, form.contractType, form.allowEquals, form.amount, form.duration, form.durationUnit, form.multiplier, form.growthRate, form.barrier, form.barrier2, form.cancellation, form.takeProfit, form.stopLoss, form.selectedTick, form.payoutPerPoint, currentUser?.currency, currentUser?.accountId, contractCatalog.length]);
 
   useEffect(() => {
     if (!loggedIn) {
@@ -913,6 +914,7 @@ export function TradeDashboard() {
                       {quote.longcode ? <div className="feed-meta">{quote.longcode}</div> : null}
                       {['MULTUP','MULTDOWN'].includes(form.contractType) ? <div className="dtrader-multiplier-quote"><span>Deriv commission</span><strong>{quote.commission === null || quote.commission === undefined ? '—' : quote.commission.toFixed(2) + ' ' + quote.currency}</strong><span>Stop out</span><strong>{quote.limitOrder?.stop_out?.order_amount ?? '—'} {quote.currency}</strong>{quote.cancellation?.ask_price !== undefined ? <><span>Deal cancellation</span><strong>{Number(quote.cancellation.ask_price).toFixed(2)} {quote.currency}</strong></> : null}</div> : null}
                       {['TURBOSLONG','TURBOSSHORT'].includes(form.contractType) && quote.contractDetails?.barrier_spot_distance ? <div className="feed-meta">Deriv barrier distance: {quote.contractDetails.barrier_spot_distance}</div> : null}
+                      {form.contractType === 'ACCU' && quote.accumulatorInfo ? <div className="dtrader-multiplier-quote"><span>High barrier</span><strong>{quote.accumulatorInfo.highBarrier ?? '—'}</strong><span>Low barrier</span><strong>{quote.accumulatorInfo.lowBarrier ?? '—'}</strong><span>Maximum ticks</span><strong>{quote.accumulatorInfo.maximumTicks ?? '—'}</strong><span>Maximum payout</span><strong>{quote.accumulatorInfo.maximumPayout ?? '—'}</strong></div> : null}
                     </>
                   ) : <div className="feed-meta">{quoteError || (quoteLoading ? 'Requesting the current Deriv proposal…' : 'Choose a market and available contract to request a quote.')}</div>}
                 </div>
