@@ -124,6 +124,7 @@ export function TradeDashboard() {
   const [marketPickerOpen, setMarketPickerOpen] = useState(false);
   const [marketSearch, setMarketSearch] = useState('');
   const [contractPickerOpen, setContractPickerOpen] = useState(false);
+  const [contractFilter, setContractFilter] = useState<'all' | 'multipliers' | 'accumulators' | 'options'>('all');
   const [contractCatalog, setContractCatalog] = useState<Array<{ contractType: string; category?: string; market?: string; submarket?: string; expiryType?: string; minDuration?: string | null; maxDuration?: string | null; barriers?: number | null; barrier?: string | null; highBarrier?: string | null; lowBarrier?: string | null; barrierChoices?: Array<string | number>; availableBarriers?: Array<string | number>; lastDigitRange?: Array<string | number>; multiplierRange?: Array<string | number>; growthRateRange?: Array<string | number>; growthRateBarrierOffsets?: number[]; cancellationRange?: string[]; payoutChoices?: Array<string | number>; displayNumberOfContracts?: number | null; minStake?: number | null; maxStake?: number | null; defaultStake?: number | null; payoutLimit?: number | null }>>([]);
   const [activeSymbols, setActiveSymbols] = useState<Array<{ symbol: string; displayName: string; market?: string; subgroup?: string; submarket?: string; exchangeIsOpen?: boolean; isTradingSuspended?: boolean; tradeCount?: number }>>([]);
   const [symbolsLoading, setSymbolsLoading] = useState(false);
@@ -244,7 +245,13 @@ export function TradeDashboard() {
   };
   const groupedSymbols = Array.from(new Set(filteredSymbols.map((item) => getMarketLabel(item.market, item.submarket)))).map((market) => ({ market, symbols: filteredSymbols.filter((item) => getMarketLabel(item.market, item.submarket) === market) }));
   const contractFamilies = getDTraderContractFamilies(contractCatalog);
-  const groupedContracts = DTRADER_GROUP_ORDER.map((group) => ({ group, families: contractFamilies.filter((family) => family.group === group) })).filter((group) => group.families.length > 0);
+  const filteredContractFamilies = contractFamilies.filter((family) => {
+    if (contractFilter === 'all') return true;
+    if (contractFilter === 'multipliers') return family.group === 'Multipliers';
+    if (contractFilter === 'accumulators') return family.group === 'Accumulators';
+    return !['Multipliers', 'Accumulators'].includes(family.group);
+  });
+  const groupedContracts = DTRADER_GROUP_ORDER.map((group) => ({ group, families: filteredContractFamilies.filter((family) => family.group === group) })).filter((group) => group.families.length > 0);
   const minContractDuration = parseDerivDuration(selectedContract?.minDuration);
   const maxContractDuration = parseDerivDuration(selectedContract?.maxDuration);
   const sameDurationUnit = Boolean(minContractDuration && maxContractDuration && minContractDuration.unit === maxContractDuration.unit);
@@ -748,6 +755,9 @@ export function TradeDashboard() {
 
                   {contractPickerOpen ? (
                     <div className="dtrader-contract-picker">
+                      <div className="dtrader-contract-filters">
+                        {(['all','multipliers','accumulators','options'] as const).map((filter) => <button type="button" key={filter} className={contractFilter === filter ? 'active' : ''} onClick={() => setContractFilter(filter)}>{filter === 'all' ? 'All' : filter === 'multipliers' ? 'Multipliers' : filter === 'accumulators' ? 'Accumulators' : 'Options'}</button>)}
+                      </div>
                       {groupedContracts.map((group) => (
                         <section key={group.group} className="dtrader-contract-group">
                           <h4>{group.group}</h4>
