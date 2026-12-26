@@ -280,8 +280,10 @@ export function TradeDashboard() {
   const durationMax = sameDurationUnit && maxContractDuration ? maxContractDuration.quantity : 99999999;
   const selectedSymbolInfo = activeSymbols.find((item) => item.symbol === form.symbol);
   const durationPresetValues = contractNeedsDuration(selectedContract) ? getDTraderDurationPresets(form.contractType, selectedSymbolInfo?.market, selectedSymbolInfo?.submarket, form.symbol, form.durationUnit).filter((value) => !sameDurationUnit || (value >= durationMin && value <= durationMax)) : [];
-  const stakeMin = Math.max(0.35, Number(selectedContract?.minStake ?? stakeBounds.min ?? 0.35));
-  const stakeMax = Math.max(stakeMin, Number(selectedContract?.maxStake ?? stakeBounds.max ?? 10000));
+  const rawStakeMin = Number(selectedContract?.minStake ?? stakeBounds.min);
+  const rawStakeMax = Number(selectedContract?.maxStake ?? stakeBounds.max);
+  const stakeMin = Number.isFinite(rawStakeMin) ? Math.max(0.35, rawStakeMin) : 0.35;
+  const stakeMax = Number.isFinite(rawStakeMax) ? Math.max(stakeMin, rawStakeMax) : 10000;
   const enabledCopyAccounts = accounts.filter((account) => account.status === 'active' && account.copyEnabled);
   const executionStakeMax = enabledCopyAccounts.length > 0 ? Math.min(...enabledCopyAccounts.map((account) => Number(account.maxStake || 1))) : 1;
   const stakePresetValues = getDTraderStakePresets(form.contractType).filter((value) => value >= stakeMin && value <= stakeMax);
@@ -454,7 +456,11 @@ export function TradeDashboard() {
         if (!cancelled) {
           setQuote(data);
           const stakeValidation = data.validationParams?.stake;
-          if (stakeValidation) setStakeBounds({ min: Number(stakeValidation.min), max: Number(stakeValidation.max) });
+          if (stakeValidation) {
+            const minimum = Number(stakeValidation.min);
+            const maximum = Number(stakeValidation.max);
+            setStakeBounds({ ...(Number.isFinite(minimum) ? { min: minimum } : {}), ...(Number.isFinite(maximum) ? { max: maximum } : {}) });
+          }
         }
       } catch (error) {
         if (!cancelled) {
@@ -907,7 +913,7 @@ export function TradeDashboard() {
                       </div>
                     </label>
                     {stakePresetValues.length > 0 ? <div className="dtrader-value-chips">{stakePresetValues.map((value) => <button type="button" key={value} className={form.amount === value ? 'active' : ''} onClick={() => setForm((current) => ({ ...current, amount: value }))}>{value} {currentUser?.currency || 'USD'}</button>)}</div> : null}
-                    {stakeMin > stakeMax ? <div className="feed-meta">This contract's Deriv minimum stake exceeds the ForexPulse demo execution cap of {executionStakeMax.toFixed(2)} {currentUser?.currency || 'USD'}.</div> : null}
+                    {form.amount > executionStakeMax || stakeMin > executionStakeMax ? <div className="feed-meta">Deriv quote is available, but ForexPulse demo execution is capped at {executionStakeMax.toFixed(2)} {currentUser?.currency || 'USD'} per account. Reduce the stake or adjust the account's demo limit before placing this demo order.</div> : null}
 
                     {contractNeedsDuration(selectedContract) ? (
                       <div className="dtrader-field">
