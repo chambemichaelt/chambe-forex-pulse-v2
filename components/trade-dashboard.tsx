@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { UserPanel } from './user-panel';
 import type { ConnectionMode } from '@/lib/types';
+import { DTRADER_GROUP_ORDER, contractNeedsBarrier, contractNeedsDuration, getDTraderContractGroups, getDTraderContractPresentation } from '@/lib/deriv-dtrader';
 
 type TradeContractType = string;
 
@@ -119,8 +120,11 @@ export function TradeDashboard() {
     commissionRate: 0.03,
   });
   const [form, setForm] = useState(defaultForm);
-  const [contractCatalog, setContractCatalog] = useState<Array<{ contractType: string; category?: string; minDuration?: string; maxDuration?: string; barriers?: number }>>([]);
-  const [activeSymbols, setActiveSymbols] = useState<Array<{ symbol: string; displayName: string; market?: string; submarket?: string }>>([]);
+  const [marketPickerOpen, setMarketPickerOpen] = useState(false);
+  const [marketSearch, setMarketSearch] = useState('');
+  const [contractPickerOpen, setContractPickerOpen] = useState(false);
+  const [contractCatalog, setContractCatalog] = useState<Array<{ contractType: string; category?: string; market?: string; submarket?: string; expiryType?: string; minDuration?: string | null; maxDuration?: string | null; barriers?: number | null }>>([]);
+  const [activeSymbols, setActiveSymbols] = useState<Array<{ symbol: string; displayName: string; market?: string; subgroup?: string; submarket?: string; exchangeIsOpen?: boolean; isTradingSuspended?: boolean; tradeCount?: number }>>([]);
   const [symbolsLoading, setSymbolsLoading] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -226,6 +230,10 @@ export function TradeDashboard() {
     currentUser?.role === 'broadcaster';
 
   const selectedContract = contractCatalog.find((item) => item.contractType === form.contractType);
+  const selectedContractPresentation = getDTraderContractPresentation(form.contractType);
+  const filteredSymbols = activeSymbols.filter((item) => `${item.displayName} ${item.symbol} ${item.market ?? ''} ${item.submarket ?? ''}`.toLowerCase().includes(marketSearch.trim().toLowerCase()));
+  const groupedSymbols = Array.from(new Set(filteredSymbols.map((item) => item.market || 'other'))).map((market) => ({ market, symbols: filteredSymbols.filter((item) => (item.market || 'other') === market) }));
+  const groupedContracts = getDTraderContractGroups(contractCatalog);
   const minContractDuration = parseDerivDuration(selectedContract?.minDuration);
   const maxContractDuration = parseDerivDuration(selectedContract?.maxDuration);
   const sameDurationUnit = Boolean(minContractDuration && maxContractDuration && minContractDuration.unit === maxContractDuration.unit);
@@ -680,129 +688,135 @@ export function TradeDashboard() {
                   <span className="live-pill">Read only</span>
                 </div>
 
-                <div className="trade-form-grid">
-                  <label>
-                    <span>Symbol</span>
-                    <select value={form.symbol} onChange={(event) => setForm({ ...form, symbol: event.target.value })} disabled={symbolsLoading || activeSymbols.length === 0}>
-                      {activeSymbols.map((item) => (
-                        <option key={item.symbol} value={item.symbol}>{item.displayName}</option>
-                      ))}
-                      {activeSymbols.length === 0 ? <option value={form.symbol}>{symbolsLoading ? 'Loading Deriv markets…' : form.symbol}</option> : null}
-                    </select>
-                  </label>
+                <div className="dtrader-trade-ticket">
+                  <div className="dtrader-picker-row">
+                    <button type="button" className="dtrader-picker-trigger" onClick={() => { setMarketPickerOpen((open) => !open); setContractPickerOpen(false); }}>
+                      <span className="dtrader-picker-kicker">Market</span>
+                      <strong>{activeSymbols.find((item) => item.symbol === form.symbol)?.displayName || form.symbol}</strong>
+                      <small>{form.symbol} · {activeSymbols.find((item) => item.symbol === form.symbol)?.submarket?.replaceAll('_', ' ') || 'Deriv market'}</small>
+                    </button>
+                    <button type="button" className="dtrader-picker-trigger" onClick={() => { setContractPickerOpen((open) => !open); setMarketPickerOpen(false); }}>
+                      <span className="dtrader-picker-kicker">Trade type</span>
+                      <strong>{selectedContractPresentation.label}</strong>
+                      <small>{selectedContractPresentation.group}</small>
+                    </button>
+                  </div>
 
-                  <label>
-                    <span>Contract type {catalogLoading ? '(loading…)' : ''}</span>
-                    <select value={form.contractType} onChange={(event) => {
-                      const contractType = event.target.value;
-                      const selected = contractCatalog.find((item) => item.contractType === contractType);
-                      const minimum = parseDerivDuration(selected?.minDuration);
-                      setForm({ ...form, contractType, ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}) });
-                    }}>
-                      {contractCatalog.map((item) => (
-                        <option key={item.contractType} value={item.contractType}>{item.contractType}</option>
-                      ))}
-                    </select>
-                  </label>
-
-                  {form.contractType === 'CALL' || form.contractType === 'PUT' ? (
-                    <label>
-                      <span>Direction</span>
-                      <div className="mode-switches">
-                        <button type="button" className={form.contractType === 'CALL' ? 'mode-button active' : 'mode-button'} onClick={() => setForm({ ...form, contractType: 'CALL' })}>Rise</button>
-                        <button type="button" className={form.contractType === 'PUT' ? 'mode-button active' : 'mode-button'} onClick={() => setForm({ ...form, contractType: 'PUT' })}>Fall</button>
+                  {marketPickerOpen ? (
+                    <div className="dtrader-market-picker">
+                      <input aria-label="Search Deriv markets" type="search" placeholder="Search markets" value={marketSearch} onChange={(event) => setMarketSearch(event.target.value)} autoComplete="off" />
+                      <div className="dtrader-market-columns">
+                        <div className="dtrader-market-groups">
+                          {groupedSymbols.map((group) => (
+                            <div key={group.market} className="dtrader-market-group">
+                              <div className="dtrader-group-heading">{group.market.replaceAll('_', ' ')}</div>
+                              {group.symbols.map((item) => (
+                                <button type="button" key={item.symbol} className={form.symbol === item.symbol ? 'dtrader-market-item selected' : 'dtrader-market-item'} onClick={() => { setForm((current) => ({ ...current, symbol: item.symbol, barrier: '', barrier2: '' })); setMarketPickerOpen(false); setMarketSearch(''); }}>
+                                  <span><strong>{item.displayName}</strong><small>{item.symbol} · {(item.submarket || item.subgroup || '').replaceAll('_', ' ')}</small></span>
+                                  <span className={item.isTradingSuspended ? 'dtrader-market-status suspended' : 'dtrader-market-status'}>{item.isTradingSuspended ? 'Suspended' : item.exchangeIsOpen === false ? 'Closed' : 'Open'}</span>
+                                </button>
+                              ))}
+                            </div>
+                          ))}
+                          {groupedSymbols.length === 0 ? <div className="feed-meta">No matching Deriv markets.</div> : null}
+                        </div>
                       </div>
-                      <span className="feed-meta">
-                        <input type="checkbox" checked={form.allowEquals} onChange={(event) => setForm({ ...form, allowEquals: event.target.checked })} /> Allow equals
-                      </span>
+                    </div>
+                  ) : null}
+
+                  {contractPickerOpen ? (
+                    <div className="dtrader-contract-picker">
+                      {DTRADER_GROUP_ORDER.map((groupName) => {
+                        const group = groupedContracts.find((item) => item.group === groupName);
+                        if (!group) return null;
+                        return <section key={groupName} className="dtrader-contract-group">
+                          <h4>{groupName}</h4>
+                          <div className="dtrader-contract-options">
+                            {group.contracts.map((item) => {
+                              const presentation = getDTraderContractPresentation(item.contractType);
+                              return <button type="button" key={item.contractType} className={form.contractType === item.contractType ? 'dtrader-contract-option selected' : 'dtrader-contract-option'} onClick={() => {
+                                const minimum = parseDerivDuration(item.minDuration || undefined);
+                                setForm((current) => ({ ...current, contractType: item.contractType, ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}), barrier: '', barrier2: '', takeProfit: '', stopLoss: '', cancellation: '' }));
+                                setContractPickerOpen(false);
+                              }}>
+                                <strong>{presentation.label}</strong>
+                                <small>{item.contractType}</small>
+                              </button>;
+                            })}
+                          </div>
+                        </section>;
+                      })}
+                    </div>
+                  ) : null}
+
+                  <div className="dtrader-contract-heading">
+                    <div><span className="dtrader-picker-kicker">Selected contract</span><strong>{selectedContractPresentation.label}</strong></div>
+                    <span className="dtrader-contract-category">{selectedContractPresentation.group}</span>
+                  </div>
+
+                  <div className="dtrader-fields">
+                    <label className="dtrader-field">
+                      <span>Stake</span>
+                      <div className="dtrader-stepper">
+                        <button type="button" aria-label="Decrease stake" onClick={() => setForm((current) => ({ ...current, amount: Math.max(0.35, Number((current.amount - 0.1).toFixed(2))) }))}>−</button>
+                        <input type="number" min="0.35" max="1" step="0.01" value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: Math.min(1, Math.max(0.35, Number(event.target.value) || 0.35)) }))} />
+                        <span>{currentUser?.currency || 'USD'}</span>
+                        <button type="button" aria-label="Increase stake" onClick={() => setForm((current) => ({ ...current, amount: Math.min(1, Number((current.amount + 0.1).toFixed(2))) }))}>+</button>
+                      </div>
                     </label>
-                  ) : null}
 
-                  {contractCatalog.length === 0 && !catalogLoading ? (
-                    <div className="feed-meta">Deriv has not returned any available contracts for this market. Choose another active market.</div>
-                  ) : null}
+                    {contractNeedsDuration(selectedContract) ? (
+                      <div className="dtrader-field">
+                        <span>Duration</span>
+                        <div className="dtrader-duration-row">
+                          <input type="number" min={durationMin} max={durationMax} value={form.duration} onChange={(event) => setForm((current) => ({ ...current, duration: Math.min(durationMax, Math.max(durationMin, Number(event.target.value) || durationMin)) }))} />
+                          <select value={form.durationUnit} onChange={(event) => setForm((current) => ({ ...current, durationUnit: event.target.value as typeof current.durationUnit }))}>
+                            {durationUnits.map((unit) => <option key={unit} value={unit}>{({ s: 'Seconds', m: 'Minutes', h: 'Hours', d: 'Days', t: 'Ticks' } as const)[unit]}</option>)}
+                          </select>
+                        </div>
+                        <small className="dtrader-field-hint">Deriv limits: {selectedContract?.minDuration || '—'} – {selectedContract?.maxDuration || '—'}</small>
+                      </div>
+                    ) : null}
 
-                  <label>
-                    <span>Demo stake</span>
-                    <input type="number" min="0.35" max="1" step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: Math.min(1, Math.max(0.35, Number(event.target.value) || 0.35)) })} />
-                  </label>
+                    {['MULTUP', 'MULTDOWN'].includes(form.contractType) ? (
+                      <>
+                        <label className="dtrader-field"><span>Multiplier</span><select value={form.multiplier} onChange={(event) => setForm((current) => ({ ...current, multiplier: Number(event.target.value) }))}>{[1, 2, 3, 5, 10, 20, 30, 40, 50, 100, 200, 500, 1000, 2000].map((value) => <option key={value} value={value}>x{value}</option>)}</select></label>
+                        <div className="dtrader-multiplier-summary"><span>Multiplier</span><strong>x{form.multiplier}</strong><small>Deriv validates the available value and quote for this market.</small></div>
+                      </>
+                    ) : null}
 
-                  <label>
-                    <span>Duration {selectedContract?.minDuration || selectedContract?.maxDuration ? `(${selectedContract.minDuration || '—'} to ${selectedContract.maxDuration || '—'})` : ''}</span>
-                    <input type="number" min={durationMin} max={durationMax} value={form.duration} onChange={(event) => setForm({ ...form, duration: Math.min(durationMax, Math.max(durationMin, Number(event.target.value) || durationMin)) })} />
-                  </label>
+                    {form.contractType === 'ACCU' ? (
+                      <label className="dtrader-field"><span>Growth rate</span><select value={form.growthRate} onChange={(event) => setForm((current) => ({ ...current, growthRate: Number(event.target.value) }))}>{[0.01, 0.02, 0.03, 0.04, 0.05].map((value) => <option key={value} value={value}>{(value * 100).toFixed(0)}%</option>)}</select></label>
+                    ) : null}
 
-                  <label>
-                    <span>Duration unit</span>
-                    <select value={form.durationUnit} onChange={(event) => {
-                      const unit = event.target.value as typeof form.durationUnit;
-                      setForm({ ...form, durationUnit: unit, duration: unit === minContractDuration?.unit ? Math.max(minContractDuration.quantity, Math.min(maxContractDuration?.quantity ?? 99999999, form.duration)) : form.duration });
-                    }}>
-                      {durationUnits.map((unit) => <option key={unit} value={unit}>{({ s: 'Seconds', m: 'Minutes', h: 'Hours', d: 'Days', t: 'Ticks' } as const)[unit]}</option>)}
-                    </select>
-                  </label>
+                    {contractNeedsBarrier(selectedContract) ? (
+                      <>
+                        <label className="dtrader-field"><span>{['DIGITMATCH','DIGITDIFF','DIGITOVER','DIGITUNDER'].includes(form.contractType) ? 'Last digit prediction' : 'Barrier'}</span>
+                          {['DIGITMATCH','DIGITDIFF','DIGITOVER','DIGITUNDER'].includes(form.contractType)
+                            ? <select value={form.barrier} onChange={(event) => setForm((current) => ({ ...current, barrier: event.target.value }))}><option value="">Select digit</option>{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={String(digit)}>{digit}</option>)}</select>
+                            : <input type="text" value={form.barrier} onChange={(event) => setForm((current) => ({ ...current, barrier: event.target.value }))} placeholder="Enter barrier" />}
+                        </label>
+                        {Number(selectedContract?.barriers ?? 0) > 1 ? <label className="dtrader-field"><span>Second barrier</span><input type="text" value={form.barrier2} onChange={(event) => setForm((current) => ({ ...current, barrier2: event.target.value }))} placeholder="Enter second barrier" /></label> : null}
+                      </>
+                    ) : null}
 
-                  {['TICKHIGH','TICKLOW'].includes(form.contractType) ? (
-                    <label>
-                      <span>Selected tick</span>
-                      <input type="number" min="1" step="1" value={form.selectedTick} onChange={(event) => setForm({ ...form, selectedTick: Math.max(1, Number(event.target.value) || 1) })} />
-                    </label>
-                  ) : null}
+                    {['TICKHIGH','TICKLOW'].includes(form.contractType) ? <label className="dtrader-field"><span>Selected tick</span><input type="number" min="1" step="1" value={form.selectedTick} onChange={(event) => setForm((current) => ({ ...current, selectedTick: Math.max(1, Number(event.target.value) || 1) }))} /></label> : null}
+                  </div>
 
-                  {form.contractType === 'MULTUP' || form.contractType === 'MULTDOWN' ? (
-                    <label>
-                      <span>Multiplier</span>
-                      <input type="number" min="1" value={form.multiplier} onChange={(event) => setForm({ ...form, multiplier: Math.max(1, Number(event.target.value) || 1) })} />
-                    </label>
-                  ) : null}
-
-                  {form.contractType === 'ACCU' ? (
-                    <label>
-                      <span>Accumulator growth rate</span>
-                      <input type="number" min="0.001" step="0.001" value={form.growthRate} onChange={(event) => setForm({ ...form, growthRate: Math.max(0.001, Number(event.target.value) || 0.001) })} />
-                    </label>
-                  ) : null}
-
-                  {(['VANILLALONGCALL','VANILLALONGPUT','ONETOUCH','NOTOUCH','EXPIRYRANGE','EXPIRYRANGEE','RANGE','ASIAND','ASIANU','HIGHER','LOWER','DIGITDIFF','DIGITMATCH','DIGITOVER','DIGITUNDER','TURBOSLONG','TURBOSSHORT'].includes(form.contractType) || Number(contractCatalog.find((item) => item.contractType === form.contractType)?.barriers ?? 0) > 0) ? (
-                    <label>
-                      <span>Barrier / strike</span>
-                      <input type="text" value={form.barrier} onChange={(event) => setForm({ ...form, barrier: event.target.value })} placeholder="e.g. 1000 or +10" />
-                    </label>
-                  ) : null}
-
-                  {(['EXPIRYRANGE','EXPIRYRANGEE','RANGE'].includes(form.contractType) || Number(contractCatalog.find((item) => item.contractType === form.contractType)?.barriers ?? 0) > 1) ? (
-                    <label>
-                      <span>Second barrier</span>
-                      <input type="text" value={form.barrier2} onChange={(event) => setForm({ ...form, barrier2: event.target.value })} placeholder="Upper / lower barrier" />
-                    </label>
-                  ) : null}
-
-                  {form.contractType === 'MULTUP' || form.contractType === 'MULTDOWN' ? (
-                    <label>
-                      <span>Cancellation</span>
-                      <select value={form.cancellation} onChange={(event) => setForm({ ...form, cancellation: event.target.value })}>
-                        <option value="">No cancellation</option>
-                        <option value="5m">5 minutes</option>
-                        <option value="10m">10 minutes</option>
-                        <option value="15m">15 minutes</option>
-                        <option value="30m">30 minutes</option>
-                        <option value="1h">1 hour</option>
-                      </select>
-                    </label>
-                  ) : null}
+                  {['CALL','PUT','CALLE','PUTE'].includes(form.contractType) ? <label className="dtrader-equals"><input type="checkbox" checked={form.allowEquals} onChange={(event) => setForm((current) => ({ ...current, allowEquals: event.target.checked }))} /> Allow equals</label> : null}
 
                   {['MULTUP','MULTDOWN','ACCU'].includes(form.contractType) ? (
-                    <>
-                      <label>
-                        <span>Take profit (optional)</span>
-                        <input type="number" min="0.01" step="0.01" value={form.takeProfit} onChange={(event) => setForm({ ...form, takeProfit: event.target.value })} />
-                      </label>
-                      <label>
-                        <span>Stop loss (optional)</span>
-                        <input type="number" min="0.01" step="0.01" value={form.stopLoss} onChange={(event) => setForm({ ...form, stopLoss: event.target.value })} />
-                      </label>
-                    </>
+                    <div className="dtrader-risk-options">
+                      <label><input type="checkbox" checked={Boolean(form.takeProfit)} onChange={(event) => setForm((current) => ({ ...current, takeProfit: event.target.checked ? '1' : '' }))} /> Take profit</label>
+                      {form.takeProfit ? <input aria-label="Take profit amount" type="number" min="0.01" step="0.01" value={form.takeProfit} onChange={(event) => setForm((current) => ({ ...current, takeProfit: event.target.value }))} /> : null}
+                      <label><input type="checkbox" checked={Boolean(form.stopLoss)} onChange={(event) => setForm((current) => ({ ...current, stopLoss: event.target.checked ? '1' : '' }))} /> Stop loss</label>
+                      {form.stopLoss ? <input aria-label="Stop loss amount" type="number" min="0.01" step="0.01" value={form.stopLoss} onChange={(event) => setForm((current) => ({ ...current, stopLoss: event.target.value }))} /> : null}
+                      {['MULTUP','MULTDOWN'].includes(form.contractType) ? <label><input type="checkbox" checked={Boolean(form.cancellation)} onChange={(event) => setForm((current) => ({ ...current, cancellation: event.target.checked ? '5m' : '' }))} /> Deal cancellation</label> : null}
+                      {['MULTUP','MULTDOWN'].includes(form.contractType) && form.cancellation ? <select aria-label="Deal cancellation duration" value={form.cancellation} onChange={(event) => setForm((current) => ({ ...current, cancellation: event.target.value }))}><option value="5m">5 minutes</option><option value="10m">10 minutes</option><option value="15m">15 minutes</option><option value="30m">30 minutes</option><option value="60m">60 minutes</option></select> : null}
+                    </div>
                   ) : null}
+
+                  {['MULTUP','MULTDOWN'].includes(form.contractType) ? <div className="dtrader-direction-buttons"><button type="button" className={form.contractType === 'MULTUP' ? 'dtrader-buy-up active' : 'dtrader-buy-up'} onClick={() => setForm((current) => ({ ...current, contractType: 'MULTUP' }))}>↗ Up</button><button type="button" className={form.contractType === 'MULTDOWN' ? 'dtrader-buy-down active' : 'dtrader-buy-down'} onClick={() => setForm((current) => ({ ...current, contractType: 'MULTDOWN' }))}>↘ Down</button></div> : null}
                 </div>
 
                 <div className="glass-card panel" style={{ marginTop: 12 }}>
