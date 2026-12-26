@@ -127,7 +127,11 @@ export function getDTraderContractGroups<T extends { contractType: string }>(con
 export function contractNeedsDuration(item?: DerivContractCatalogueItem | null): boolean {
   if (!item) return false;
   if (['MULTUP', 'MULTDOWN', 'ACCU'].includes(item.contractType) || item.expiryType === 'endtime') return false;
-  return Boolean(item.minDuration || item.maxDuration);
+  const hasPositiveDuration = (value?: string | null) => {
+    const match = value?.trim().match(/^(\\d+)([smhdt])$/i);
+    return Boolean(match && Number(match[1]) > 0);
+  };
+  return hasPositiveDuration(item.minDuration) || hasPositiveDuration(item.maxDuration);
 }
 
 export function contractNeedsBarrier(item?: DerivContractCatalogueItem | null): boolean {
