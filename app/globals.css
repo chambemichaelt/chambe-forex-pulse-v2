@@ -684,3 +684,28 @@ input {
     max-height: 60vh;
   }
 }
+
+
+.dtrader-contract-filters {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.dtrader-contract-filters button {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(30, 41, 59, .65);
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.dtrader-contract-filters button.active {
+  border-color: var(--primary);
+  background: rgba(37, 99, 235, .22);
+  color: #dbeafe;
+}
