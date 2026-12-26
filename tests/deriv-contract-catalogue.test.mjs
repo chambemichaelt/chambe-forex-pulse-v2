@@ -31,9 +31,9 @@ const activeSymbols = await request({ active_symbols: 'full' }, 'active_symbols'
 assert.ok(Array.isArray(activeSymbols) && activeSymbols.length > 0, 'Deriv must return the full active-symbol list');
 
 const targets = [
-  { label: 'Crash 500', match: /crash\\s*500/i },
-  { label: 'Crash 1000', match: /crash\\s*1000/i },
-  { label: 'Volatility 75', match: /volatility\\s*75/i },
+  { label: 'Crash 500', match: /crash\s*500/i },
+  { label: 'Crash 1000', match: /crash\s*1000/i },
+  { label: 'Volatility 75', match: /volatility\s*75/i },
 ];
 const selected = targets.map((target) => {
   const item = activeSymbols.find((entry) => target.match.test([
