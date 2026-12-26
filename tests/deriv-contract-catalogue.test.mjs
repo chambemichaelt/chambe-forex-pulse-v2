@@ -57,9 +57,18 @@ const contractFieldAudit = ['MULTUP','ACCU','TURBOSLONG','DIGITMATCH','VANILLALO
     payoutChoices: contract.payout_choices ?? null,
     lastDigitRange: contract.last_digit_range ?? null,
     barrierChoices: contract.barrier_choices ?? null,
+    expiryType: contract.expiry_type ?? null,
     minDuration: contract.min_contract_duration ?? null,
     maxDuration: contract.max_contract_duration ?? null,
     barriers: contract.barriers ?? null,
+    barrier: contract.barrier ?? null,
+    highBarrier: contract.high_barrier ?? null,
+    lowBarrier: contract.low_barrier ?? null,
+    minStake: contract.min_stake ?? null,
+    maxStake: contract.max_stake ?? null,
+    defaultStake: contract.default_stake ?? null,
+    payoutLimit: contract.payout_limit ?? null,
+    displayNumberOfContracts: contract.display_number_of_contracts ?? null,
   };
 });
 console.log(JSON.stringify({
