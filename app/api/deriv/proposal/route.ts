@@ -47,7 +47,10 @@ function requestProposal(socketUrl: string, payload: Record<string, unknown>): P
       try { response = JSON.parse(String(event.data)); } catch { return; }
       if (response.req_id !== 1) return;
       if (response.error) {
-        finish(new Error(response.error.message || 'Deriv rejected this contract configuration.'));
+        const error = new Error(response.error.message || 'Deriv rejected this contract configuration.') as Error & { code?: string; details?: any };
+        error.code = response.error.code;
+        error.details = response.error.details;
+        finish(error);
         return;
       }
       finish(undefined, response.proposal);
@@ -126,6 +129,11 @@ export async function POST(request: Request) {
       currency
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Unable to quote this contract.' }, { status: 502 });
+    const derivError = error as Error & { code?: string; details?: any };
+    return NextResponse.json({
+      error: derivError.message || 'Unable to quote this contract.',
+      code: derivError.code ?? null,
+      details: derivError.details ?? null,
+    }, { status: derivError.details ? 400 : 502 });
   }
 }
