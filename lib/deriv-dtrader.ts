@@ -221,7 +221,7 @@ export function getDTraderDurationPresets(
 
 export function contractNeedsDuration(item?: DerivContractCatalogueItem | null): boolean {
   if (!item) return false;
-  if (['MULTUP', 'MULTDOWN', 'ACCU'].includes(item.contractType)) return false;
+  if (['MULTUP', 'MULTDOWN', 'ACCU'].includes(item.contractType) || item.expiryType === 'endtime') return false;
   return Boolean(item.minDuration || item.maxDuration);
 }
 
