@@ -1,7 +1,7 @@
 export type DerivContractType =
   | 'HIGHER' | 'LOWER' | 'MULTUP' | 'MULTDOWN' | 'UPORDOWN'
   | 'EXPIRYRANGE' | 'ONETOUCH' | 'CALLE' | 'ASIAND' | 'EXPIRYRANGEE'
-  | 'DIGITDIFF' | 'DIGITMATCH' | 'PUTE' | 'DIGITUNDER' | 'NOTOUCH'
+  | 'DIGITDIFF' | 'DIGITMATCH' | 'DIGITOVER' | 'PUTE' | 'DIGITUNDER' | 'NOTOUCH'
   | 'CALL' | 'RANGE' | 'DIGITODD' | 'PUT' | 'ASIANU' | 'EXPIRYMISSE'
   | 'EXPIRYMISS' | 'DIGITEVEN' | 'TICKHIGH' | 'TICKLOW' | 'RESETCALL'
   | 'RESETPUT' | 'RUNHIGH' | 'RUNLOW' | 'ACCU' | 'VANILLALONGCALL'
@@ -37,7 +37,6 @@ const PRESENTATION: Record<string, ContractPresentation> = {
   PUT: { label: 'Fall', group: 'Ups & Downs', direction: 'down' },
   CALLE: { label: 'Rise (Allow equals)', group: 'Ups & Downs', direction: 'up' },
   PUTE: { label: 'Fall (Allow equals)', group: 'Ups & Downs', direction: 'down' },
-  UPORDOWN: { label: 'Rise/Fall', group: 'Ups & Downs' },
   HIGHER: { label: 'Higher', group: 'Ups & Downs', direction: 'up' },
   LOWER: { label: 'Lower', group: 'Ups & Downs', direction: 'down' },
   ONETOUCH: { label: 'Touch', group: 'Highs & Lows' },
