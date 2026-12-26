@@ -236,7 +236,11 @@ export function TradeDashboard() {
   const selectedContract = contractCatalog.find((item) => item.contractType === form.contractType);
   const activeContractFamily = getDTraderFamilyForContract(form.contractType);
   const selectedContractPresentation = { label: activeContractFamily.label, group: activeContractFamily.group };
-  const filteredSymbols = activeSymbols.filter((item) => `${item.displayName} ${item.symbol} ${item.market ?? ''} ${item.submarket ?? ''}`.toLowerCase().includes(marketSearch.trim().toLowerCase()));
+  const marketSortOrder = ['synthetic_index', 'forex', 'indices', 'cryptocurrency', 'commodities'];
+  const filteredSymbols = activeSymbols.filter((item) => `${item.displayName} ${item.symbol} ${item.market ?? ''} ${item.submarket ?? ''}`.toLowerCase().includes(marketSearch.trim().toLowerCase())).slice().sort((a, b) => {
+    const marketDifference = (marketSortOrder.indexOf(a.market || '') < 0 ? 99 : marketSortOrder.indexOf(a.market || '')) - (marketSortOrder.indexOf(b.market || '') < 0 ? 99 : marketSortOrder.indexOf(b.market || ''));
+    return marketDifference || String(a.submarket || '').localeCompare(String(b.submarket || ''));
+  });
   const getMarketLabel = (market?: string) => ({ forex: 'Forex', synthetic_index: 'Derived', cryptocurrency: 'Cryptocurrencies', commodities: 'Commodities', stock_index: 'Stock indices', indices: 'Stock indices', basket_index: 'Basket indices' } as Record<string, string>)[market || ''] || (market || 'Other markets').replaceAll('_', ' ');
   const getSubgroupLabel = (subgroup?: string) => ({ synthetics: 'Synthetics', baskets: 'Baskets', major_pairs: 'Major pairs', minor_pairs: 'Minor pairs', smart_fx: 'Smart FX', metals: 'Metals', energy: 'Energy', americas: 'Americas', asia_oceania: 'Asia/Oceania', europe_africa: 'Europe/Africa' } as Record<string, string>)[subgroup || ''] || (subgroup || '').replaceAll('_', ' ');
   const getSubmarketLabel = (submarket?: string) => ({ major_pairs: 'Major pairs', minor_pairs: 'Minor pairs', smart_fx: 'Smart FX', random_index: 'Volatility indices', random_daily: 'Daily reset indices', crash_boom: 'Crash/Boom', crash_index: 'Crash/Boom', step_indices: 'Step indices', step_index: 'Step indices', range_break: 'Range break indices', jump_indices: 'Jump indices', jump_index: 'Jump indices', cryptocurrency: 'Cryptocurrencies', non_stable_coin: 'Cryptocurrencies', metals: 'Metals', energy: 'Energy', americas: 'Americas', americas_OTC: 'American indices', asia_oceania: 'Asia/Oceania', asia_oceania_OTC: 'Asian indices', europe_africa: 'Europe/Africa', europe_OTC: 'European indices', otc_index: 'OTC indices', basket_forex: 'Forex basket', forex_basket: 'Forex basket', basket_commodities: 'Commodities basket', commodity_basket: 'Commodities basket', basket_cryptocurrency: 'Cryptocurrency basket' } as Record<string, string>)[submarket || ''] || (submarket || '').replaceAll('_', ' ');
@@ -251,7 +255,7 @@ export function TradeDashboard() {
       })),
     })),
   }));
-  const marketTabs = [{ value: 'favorites', label: 'Favourites' }, { value: 'all', label: 'All' }, ...Array.from(new Set(activeSymbols.map((item) => item.market).filter(Boolean))).map((market) => ({ value: market as string, label: getMarketLabel(market) }))];
+  const marketTabs = [{ value: 'favorites', label: 'Favourites' }, { value: 'all', label: 'All' }, ...marketSortOrder.filter((market) => activeSymbols.some((item) => item.market === market)).map((market) => ({ value: market, label: getMarketLabel(market) }))];
   const contractFamilies = getDTraderContractFamilies(contractCatalog);
   const filteredContractFamilies = contractFamilies.filter((family) => {
     if (contractFilter === 'all') return true;
