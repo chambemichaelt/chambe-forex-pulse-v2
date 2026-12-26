@@ -144,9 +144,10 @@ export function TradeDashboard() {
   const [reportLoading, setReportLoading] = useState(false);
   const [reportOffset, setReportOffset] = useState(0);
   const [reportHasMore, setReportHasMore] = useState(false);
-  const [quote, setQuote] = useState<{ askPrice: number; payout: number | null; spot: number | null; longcode: string; currency: string; commission?: number | null; cancellation?: any; limitOrder?: any; contractDetails?: any; accumulatorInfo?: any } | null>(null);
+  const [quote, setQuote] = useState<{ askPrice: number; payout: number | null; spot: number | null; longcode: string; currency: string; commission?: number | null; cancellation?: any; limitOrder?: any; contractDetails?: any; accumulatorInfo?: any; validationParams?: any } | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState('');
+  const [stakeBounds, setStakeBounds] = useState<{ min?: number; max?: number }>({});
   const [authError, setAuthError] = useState('');
 
   useEffect(() => {
@@ -279,8 +280,10 @@ export function TradeDashboard() {
   const durationMax = sameDurationUnit && maxContractDuration ? maxContractDuration.quantity : 99999999;
   const selectedSymbolInfo = activeSymbols.find((item) => item.symbol === form.symbol);
   const durationPresetValues = contractNeedsDuration(selectedContract) ? getDTraderDurationPresets(form.contractType, selectedSymbolInfo?.market, selectedSymbolInfo?.submarket, form.symbol, form.durationUnit).filter((value) => !sameDurationUnit || (value >= durationMin && value <= durationMax)) : [];
-  const stakeMin = Math.max(0.35, Number(selectedContract?.minStake ?? 0.35));
-  const stakeMax = Math.min(1, Number(selectedContract?.maxStake ?? 1));
+  const stakeMin = Math.max(0.35, Number(selectedContract?.minStake ?? stakeBounds.min ?? 0.35));
+  const stakeMax = Math.max(stakeMin, Number(selectedContract?.maxStake ?? stakeBounds.max ?? 10000));
+  const enabledCopyAccounts = accounts.filter((account) => account.status === 'active' && account.copyEnabled);
+  const executionStakeMax = enabledCopyAccounts.length > 0 ? Math.min(...enabledCopyAccounts.map((account) => Number(account.maxStake || 1))) : 1;
   const stakePresetValues = getDTraderStakePresets(form.contractType).filter((value) => value >= stakeMin && value <= stakeMax);
   const expiryMinDays = minContractDuration?.unit === 'd' ? minContractDuration.quantity : 1;
   const expiryMaxDays = maxContractDuration?.unit === 'd' ? maxContractDuration.quantity : 365;
@@ -337,6 +340,7 @@ export function TradeDashboard() {
       })
       .then((contracts) => {
         if (cancelled) return;
+        setStakeBounds({});
         setContractCatalog(contracts);
         setForm((current) => {
           const selected = contracts.some((item: any) => item.contractType === current.contractType)
@@ -354,7 +358,7 @@ export function TradeDashboard() {
             ...(Number.isFinite(multiplierDefault) && multiplierDefault > 0 ? { multiplier: multiplierDefault } : {}),
             ...(Number.isFinite(growthDefault) && growthDefault > 0 ? { growthRate: growthDefault } : {}),
             ...(Number.isFinite(payoutDefault) && payoutDefault > 0 ? { payoutPerPoint: payoutDefault } : {}),
-            ...(Number.isFinite(stakeDefault) && stakeDefault > 0 ? { amount: Math.min(1, Math.max(0.35, stakeDefault)) } : {}),
+            ...(Number.isFinite(stakeDefault) && stakeDefault > 0 ? { amount: Math.min(Number(selected?.maxStake ?? stakeBounds.max ?? 10000), Math.max(Number(selected?.minStake ?? stakeBounds.min ?? 0.35), stakeDefault)) } : {}),
             barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[Math.floor(selected.barrierChoices.length / 2)] : selected?.barrier || selected?.highBarrier) ?? ''),
             barrier2: selected?.contractType === 'ACCU' ? '' : String(selected?.lowBarrier ?? ''),
             ...(selected?.expiryType === 'endtime' ? { expiryDate: new Date(Date.now() + (minimum?.unit === 'd' ? minimum.quantity : 1) * 86400000).toISOString().slice(0, 10), expiryTime: '23:59' } : {}),
@@ -419,6 +423,18 @@ export function TradeDashboard() {
         const data = await response.json();
         if (!response.ok) {
           const details = data.details;
+          if (details && (details.field === 'stake' || details.field === 'amount')) {
+            const minimum = Number(details.min_stake ?? details.min);
+            const maximum = Number(details.max_stake ?? details.max);
+            if (Number.isFinite(minimum) || Number.isFinite(maximum)) {
+              setStakeBounds({ ...(Number.isFinite(minimum) ? { min: minimum } : {}), ...(Number.isFinite(maximum) ? { max: maximum } : {}) });
+              const corrected = Math.max(Number.isFinite(minimum) ? minimum : 0.35, Math.min(Number.isFinite(maximum) ? maximum : 10000, Number(form.amount)));
+              if (corrected !== Number(form.amount)) {
+                setForm((current) => ({ ...current, amount: corrected }));
+                return;
+              }
+            }
+          }
           if (details?.field === 'payout_per_point' && Array.isArray(details.payout_per_point_choices) && details.payout_per_point_choices.length > 0) {
             const suggested = Number(details.payout_per_point_choices[Math.floor(details.payout_per_point_choices.length / 2)]);
             if (Number.isFinite(suggested) && suggested > 0 && suggested !== Number(form.payoutPerPoint)) {
@@ -435,7 +451,11 @@ export function TradeDashboard() {
           }
           throw new Error(data.error || 'Deriv quote unavailable');
         }
-        if (!cancelled) setQuote(data);
+        if (!cancelled) {
+          setQuote(data);
+          const stakeValidation = data.validationParams?.stake;
+          if (stakeValidation) setStakeBounds({ min: Number(stakeValidation.min), max: Number(stakeValidation.max) });
+        }
       } catch (error) {
         if (!cancelled) {
           setQuote(null);
@@ -887,7 +907,7 @@ export function TradeDashboard() {
                       </div>
                     </label>
                     {stakePresetValues.length > 0 ? <div className="dtrader-value-chips">{stakePresetValues.map((value) => <button type="button" key={value} className={form.amount === value ? 'active' : ''} onClick={() => setForm((current) => ({ ...current, amount: value }))}>{value} {currentUser?.currency || 'USD'}</button>)}</div> : null}
-                    {stakeMin > stakeMax ? <div className="feed-meta">This contract's Deriv minimum stake exceeds the ForexPulse demo stake limit of 1 {currentUser?.currency || 'USD'}.</div> : null}
+                    {stakeMin > stakeMax ? <div className="feed-meta">This contract's Deriv minimum stake exceeds the ForexPulse demo execution cap of {executionStakeMax.toFixed(2)} {currentUser?.currency || 'USD'}.</div> : null}
 
                     {contractNeedsDuration(selectedContract) ? (
                       <div className="dtrader-field">
@@ -972,7 +992,7 @@ export function TradeDashboard() {
 
                 {canBroadcast ? (
                   <div>
-                    <button className="success-button full" onClick={executeDemoSignal} disabled={executingDemo}>
+                    <button className="success-button full" onClick={executeDemoSignal} disabled={executingDemo || !quote || quoteLoading || form.amount > executionStakeMax || stakeMin > executionStakeMax}>
                       {executingDemo ? 'Executing demo accounts…' : 'Execute DEMO signal'}
                     </button>
                     <div className="feed-meta">
