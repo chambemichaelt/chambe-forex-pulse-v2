@@ -781,39 +781,42 @@ export function TradeDashboard() {
 
                     {['MULTUP', 'MULTDOWN'].includes(form.contractType) ? (
                       <>
-                        <label className="dtrader-field"><span>Multiplier</span><select value={form.multiplier} onChange={(event) => setForm((current) => ({ ...current, multiplier: Number(event.target.value) }))}>{[1, 2, 3, 5, 10, 20, 30, 40, 50, 100, 200, 500, 1000, 2000].map((value) => <option key={value} value={value}>x{value}</option>)}</select></label>
-                        <div className="dtrader-multiplier-summary"><span>Multiplier</span><strong>x{form.multiplier}</strong><small>Deriv validates the available value and quote for this market.</small></div>
+                        <label className="dtrader-field"><span>Multiplier</span>{(selectedContract?.multiplierRange?.length ?? 0) > 0 ? <select value={form.multiplier} onChange={(event) => setForm((current) => ({ ...current, multiplier: Number(event.target.value) }))}>{selectedContract?.multiplierRange?.map((value) => <option key={String(value)} value={Number(value)}>x{value}</option>)}</select> : <div className="feed-meta">Deriv has not supplied multiplier choices for this market. Select another market or contract.</div>}</label>
+                        <div className="dtrader-multiplier-summary"><span>Multiplier</span><strong>x{form.multiplier}</strong><small>Commission and stop-out are calculated in Deriv's quote.</small></div>
                       </>
                     ) : null}
 
                     {form.contractType === 'ACCU' ? (
-                      <label className="dtrader-field"><span>Growth rate</span><select value={form.growthRate} onChange={(event) => setForm((current) => ({ ...current, growthRate: Number(event.target.value) }))}>{[0.01, 0.02, 0.03, 0.04, 0.05].map((value) => <option key={value} value={value}>{(value * 100).toFixed(0)}%</option>)}</select></label>
+                      <label className="dtrader-field"><span>Growth rate</span>{(selectedContract?.growthRateRange?.length ?? 0) > 0 ? <select value={form.growthRate} onChange={(event) => setForm((current) => ({ ...current, growthRate: Number(event.target.value) }))}>{selectedContract?.growthRateRange?.map((value) => <option key={String(value)} value={Number(value)}>{(Number(value) * 100).toFixed(0)}%</option>)}</select> : <div className="feed-meta">Deriv did not return growth-rate choices for this market.</div>}</label>
                     ) : null}
 
                     {contractNeedsBarrier(selectedContract) ? (
                       <>
-                        <label className="dtrader-field"><span>{['DIGITMATCH','DIGITDIFF','DIGITOVER','DIGITUNDER'].includes(form.contractType) ? 'Last digit prediction' : 'Barrier'}</span>
-                          {['DIGITMATCH','DIGITDIFF','DIGITOVER','DIGITUNDER'].includes(form.contractType)
-                            ? <select value={form.barrier} onChange={(event) => setForm((current) => ({ ...current, barrier: event.target.value }))}><option value="">Select digit</option>{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={String(digit)}>{digit}</option>)}</select>
-                            : <input type="text" value={form.barrier} onChange={(event) => setForm((current) => ({ ...current, barrier: event.target.value }))} placeholder="Enter barrier" />}
+                        <label className="dtrader-field"><span>{['DIGITMATCH','DIGITDIFF','DIGITOVER','DIGITUNDER'].includes(form.contractType) ? 'Last digit prediction' : ['VANILLALONGCALL','VANILLALONGPUT'].includes(form.contractType) ? 'Strike' : 'Barrier'}</span>
+                          {['DIGITMATCH','DIGITDIFF','DIGITOVER','DIGITUNDER'].includes(form.contractType) && (selectedContract?.lastDigitRange?.length ?? 0) > 0
+                            ? <select value={form.barrier} onChange={(event) => setForm((current) => ({ ...current, barrier: event.target.value }))}><option value="">Select digit</option>{selectedContract?.lastDigitRange?.map((digit) => <option key={String(digit)} value={String(digit)}>{digit}</option>)}</select>
+                            : ['VANILLALONGCALL','VANILLALONGPUT'].includes(form.contractType) && (selectedContract?.barrierChoices?.length ?? 0) > 0
+                              ? <select value={form.barrier} onChange={(event) => setForm((current) => ({ ...current, barrier: event.target.value }))}><option value="">Select strike</option>{selectedContract?.barrierChoices?.map((choice) => <option key={String(choice)} value={String(choice)}>{choice}</option>)}</select>
+                              : <input type="text" value={form.barrier} onChange={(event) => setForm((current) => ({ ...current, barrier: event.target.value }))} placeholder="Enter barrier / strike" />}
                         </label>
                         {Number(selectedContract?.barriers ?? 0) > 1 ? <label className="dtrader-field"><span>Second barrier</span><input type="text" value={form.barrier2} onChange={(event) => setForm((current) => ({ ...current, barrier2: event.target.value }))} placeholder="Enter second barrier" /></label> : null}
                       </>
                     ) : null}
 
+                    {['TURBOSLONG','TURBOSSHORT'].includes(form.contractType) ? <label className="dtrader-field"><span>Payout per point</span>{(selectedContract?.payoutChoices?.length ?? 0) > 0 ? <select value={form.payoutPerPoint} onChange={(event) => setForm((current) => ({ ...current, payoutPerPoint: Number(event.target.value) }))}>{selectedContract?.payoutChoices?.map((value) => <option key={String(value)} value={Number(value)}>{value}</option>)}</select> : <input type="number" min="0.01" step="0.01" value={form.payoutPerPoint} onChange={(event) => setForm((current) => ({ ...current, payoutPerPoint: Math.max(0.01, Number(event.target.value) || 0.01) }))} />}</label> : null}
                     {['TICKHIGH','TICKLOW'].includes(form.contractType) ? <label className="dtrader-field"><span>Selected tick</span><input type="number" min="1" step="1" value={form.selectedTick} onChange={(event) => setForm((current) => ({ ...current, selectedTick: Math.max(1, Number(event.target.value) || 1) }))} /></label> : null}
                   </div>
 
                   {['CALL','PUT','CALLE','PUTE'].includes(form.contractType) ? <label className="dtrader-equals"><input type="checkbox" checked={form.allowEquals} onChange={(event) => setForm((current) => ({ ...current, allowEquals: event.target.checked }))} /> Allow equals</label> : null}
 
-                  {['MULTUP','MULTDOWN','ACCU'].includes(form.contractType) ? (
+                  {['MULTUP','MULTDOWN','ACCU','TURBOSLONG','TURBOSSHORT'].includes(form.contractType) ? (
                     <div className="dtrader-risk-options">
                       <label><input type="checkbox" checked={Boolean(form.takeProfit)} onChange={(event) => setForm((current) => ({ ...current, takeProfit: event.target.checked ? '1' : '' }))} /> Take profit</label>
                       {form.takeProfit ? <input aria-label="Take profit amount" type="number" min="0.01" step="0.01" value={form.takeProfit} onChange={(event) => setForm((current) => ({ ...current, takeProfit: event.target.value }))} /> : null}
                       <label><input type="checkbox" checked={Boolean(form.stopLoss)} onChange={(event) => setForm((current) => ({ ...current, stopLoss: event.target.checked ? '1' : '' }))} /> Stop loss</label>
-                      {form.stopLoss ? <input aria-label="Stop loss amount" type="number" min="0.01" step="0.01" value={form.stopLoss} onChange={(event) => setForm((current) => ({ ...current, stopLoss: event.target.value }))} /> : null}
-                      {['MULTUP','MULTDOWN'].includes(form.contractType) ? <label><input type="checkbox" checked={Boolean(form.cancellation)} onChange={(event) => setForm((current) => ({ ...current, cancellation: event.target.checked ? '5m' : '' }))} /> Deal cancellation</label> : null}
-                      {['MULTUP','MULTDOWN'].includes(form.contractType) && form.cancellation ? <select aria-label="Deal cancellation duration" value={form.cancellation} onChange={(event) => setForm((current) => ({ ...current, cancellation: event.target.value }))}><option value="5m">5 minutes</option><option value="10m">10 minutes</option><option value="15m">15 minutes</option><option value="30m">30 minutes</option><option value="60m">60 minutes</option></select> : null}
+                      {form.stopLoss && ['MULTUP','MULTDOWN'].includes(form.contractType) ? <input aria-label="Stop loss amount" type="number" min="0.01" step="0.01" value={form.stopLoss} onChange={(event) => setForm((current) => ({ ...current, stopLoss: event.target.value }))} /> : null}
+                      {['MULTUP','MULTDOWN'].includes(form.contractType) && (selectedContract?.cancellationRange?.length ?? 0) > 0 ? <label><input type="checkbox" checked={Boolean(form.cancellation)} onChange={(event) => setForm((current) => ({ ...current, cancellation: event.target.checked ? String(selectedContract?.cancellationRange?.[0] ?? '') : '' }))} /> Deal cancellation</label> : null}
+                      {['MULTUP','MULTDOWN'].includes(form.contractType) && form.cancellation ? <select aria-label="Deal cancellation duration" value={form.cancellation} onChange={(event) => setForm((current) => ({ ...current, cancellation: event.target.value }))}>{selectedContract?.cancellationRange?.map((value) => <option key={value} value={value}>{value}</option>)}</select> : null}
                     </div>
                   ) : null}
 
