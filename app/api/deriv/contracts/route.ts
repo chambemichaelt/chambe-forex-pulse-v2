@@ -10,22 +10,21 @@ function requestPublicSocket(symbol: string): Promise<any> {
       try { socket.close(); } catch { /* ignore */ }
       reject(new Error('Deriv contract catalogue request timed out.'));
     }, 10000);
-
+    let settled = false;
     const finish = (error?: Error, value?: any) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timeout);
       try { socket.close(); } catch { /* ignore */ }
       if (error) reject(error);
       else resolve(value);
     };
-
     socket.addEventListener('open', () => {
       socket.send(JSON.stringify({ contracts_for: symbol, req_id: 1 }));
     }, { once: true });
-
     socket.addEventListener('message', (event) => {
       let response: any;
-      try { response = JSON.parse(String(event.data)); }
-      catch { return; }
+      try { response = JSON.parse(String(event.data)); } catch { return; }
       if (response.req_id !== 1) return;
       if (response.error) {
         finish(new Error(response.error.message || 'Deriv rejected the contract catalogue request.'));
@@ -33,10 +32,7 @@ function requestPublicSocket(symbol: string): Promise<any> {
       }
       finish(undefined, response.contracts_for);
     });
-
-    socket.addEventListener('error', () => {
-      finish(new Error('Could not connect to the Deriv public market-data service.'));
-    }, { once: true });
+    socket.addEventListener('error', () => finish(new Error('Could not connect to Deriv public market data.')), { once: true });
   });
 }
 
@@ -51,15 +47,18 @@ export async function GET(request: Request) {
     const available = Array.isArray(catalogue?.available) ? catalogue.available : [];
     return NextResponse.json({
       symbol,
+      hitCount: catalogue?.hit_count ?? available.length,
       contracts: available.map((item: any) => ({
+        // Preserve Deriv's own contract code and metadata. Do not synthesize
+        // availability, duration limits, barrier counts or contract families.
         contractType: item.contract_type,
         category: item.contract_category,
         market: item.market,
         submarket: item.submarket,
         expiryType: item.expiry_type,
-        minDuration: item.min_contract_duration,
-        maxDuration: item.max_contract_duration,
-        barriers: item.barriers,
+        minDuration: item.min_contract_duration ?? null,
+        maxDuration: item.max_contract_duration ?? null,
+        barriers: item.barriers ?? 0,
       })),
     }, {
       headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' },
