@@ -373,3 +373,314 @@ input {
     justify-content: space-between;
   }
 }
+
+
+/* DTrader-inspired market picker and contract ticket, retaining ForexPulse colours. */
+.dtrader-trade-ticket {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.dtrader-picker-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.dtrader-picker-trigger {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 13px 14px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, .96);
+  color: var(--text);
+  cursor: pointer;
+}
+.dtrader-picker-trigger strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.dtrader-picker-trigger small,
+.dtrader-picker-kicker,
+.dtrader-field-hint {
+  color: var(--muted);
+  font-size: 11px;
+}
+.dtrader-picker-kicker {
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.dtrader-market-picker,
+.dtrader-contract-picker {
+  position: absolute;
+  z-index: 30;
+  top: 84px;
+  left: 0;
+  right: 0;
+  max-height: min(68vh, 620px);
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #0b1426;
+  box-shadow: 0 24px 60px rgba(0,0,0,.55);
+}
+.dtrader-market-picker > input {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.dtrader-market-groups {
+  display: grid;
+  gap: 14px;
+}
+.dtrader-group-heading,
+.dtrader-contract-group h4 {
+  margin: 0 0 7px;
+  color: #93c5fd;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.dtrader-market-group {
+  display: grid;
+  gap: 5px;
+}
+.dtrader-market-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: rgba(30, 41, 59, .62);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.dtrader-market-item > span:first-child {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.dtrader-market-item strong {
+  font-size: 13px;
+}
+.dtrader-market-item small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.dtrader-market-item.selected,
+.dtrader-contract-option.selected {
+  border-color: var(--primary);
+  background: rgba(37, 99, 235, .22);
+}
+.dtrader-market-status {
+  flex: 0 0 auto;
+  color: #86efac;
+  font-size: 10px;
+}
+.dtrader-market-status.suspended {
+  color: #fca5a5;
+}
+.dtrader-contract-picker {
+  top: 84px;
+}
+.dtrader-contract-group + .dtrader-contract-group {
+  margin-top: 15px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.dtrader-contract-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.dtrader-contract-option {
+  display: grid;
+  gap: 4px;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(30, 41, 59, .62);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.dtrader-contract-option strong {
+  font-size: 12px;
+}
+.dtrader-contract-option small {
+  color: var(--muted);
+  font-size: 10px;
+}
+.dtrader-contract-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 0 2px;
+  border-top: 1px solid var(--line);
+}
+.dtrader-contract-heading > div {
+  display: grid;
+  gap: 4px;
+}
+.dtrader-contract-heading strong {
+  font-size: 16px;
+}
+.dtrader-contract-category {
+  color: #bfdbfe;
+  font-size: 11px;
+}
+.dtrader-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.dtrader-field {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-width: 0;
+}
+.dtrader-stepper,
+.dtrader-duration-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(15, 23, 42, .92);
+}
+.dtrader-stepper button {
+  min-width: 38px;
+  border: 0;
+  background: rgba(51, 65, 85, .8);
+  color: var(--text);
+  font-size: 20px;
+  cursor: pointer;
+}
+.dtrader-stepper input,
+.dtrader-duration-row input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  text-align: center;
+  background: transparent;
+}
+.dtrader-stepper > span {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.dtrader-duration-row select {
+  max-width: 116px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+}
+.dtrader-field-hint {
+  line-height: 1.4;
+}
+.dtrader-multiplier-summary,
+.dtrader-multiplier-quote {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 10px;
+  align-content: center;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(30, 41, 59, .5);
+}
+.dtrader-multiplier-summary span,
+.dtrader-multiplier-quote span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.dtrader-multiplier-summary strong,
+.dtrader-multiplier-quote strong {
+  text-align: right;
+  font-size: 12px;
+}
+.dtrader-multiplier-summary small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 10px;
+}
+.dtrader-equals,
+.dtrader-risk-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.dtrader-equals input,
+.dtrader-risk-options input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0 5px 0 0;
+  accent-color: var(--primary);
+}
+.dtrader-risk-options label,
+.dtrader-equals {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.dtrader-risk-options > input[type="number"] {
+  width: 110px;
+}
+.dtrader-direction-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.dtrader-direction-buttons button {
+  min-height: 46px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(30, 41, 59, .8);
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+}
+.dtrader-direction-buttons .dtrader-buy-up.active {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, .2);
+  color: #bbf7d0;
+}
+.dtrader-direction-buttons .dtrader-buy-down.active {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, .18);
+  color: #fecaca;
+}
+.dtrader-direction-buttons .dtrader-direction-choice {
+  border-color: var(--primary);
+}
+@media (max-width: 640px) {
+  .dtrader-picker-row,
+  .dtrader-fields {
+    grid-template-columns: 1fr;
+  }
+  .dtrader-market-picker,
+  .dtrader-contract-picker {
+    top: 145px;
+    max-height: 60vh;
+  }
+}
