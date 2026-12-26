@@ -226,5 +226,6 @@ export function contractNeedsDuration(item?: DerivContractCatalogueItem | null):
 }
 
 export function contractNeedsBarrier(item?: DerivContractCatalogueItem | null): boolean {
-  return Number(item?.barriers ?? 0) > 0;
+  if (!item || ['ACCU', 'TURBOSLONG', 'TURBOSSHORT'].includes(item.contractType)) return false;
+  return Number(item.barriers ?? 0) > 0;
 }
