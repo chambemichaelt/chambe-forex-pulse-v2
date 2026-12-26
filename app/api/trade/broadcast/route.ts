@@ -122,11 +122,14 @@ export async function POST(request: Request) {
     }
     const hasExpiry = Number.isInteger(Number(contractParameters.date_expiry)) && Number(contractParameters.date_expiry) > Math.floor(Date.now() / 1000);
     const hasDuration = Number.isInteger(duration) && duration >= 1 && duration <= 99999999;
-    if (!hasExpiry && !hasDuration) {
-      return NextResponse.json({ error: 'A valid duration or future date_expiry is required for this contract.' }, { status: 400 });
+    const durationRequired = !['MULTUP', 'MULTDOWN', 'ACCU'].includes(contractType);
+    if (durationRequired && !hasExpiry && !hasDuration) {
+      return NextResponse.json({ error: 'Deriv requires a valid duration or future expiry for this contract.' }, { status: 400 });
     }
-    if (hasDuration) contractParameters.duration = duration;
-    if (durationUnit) contractParameters.duration_unit = durationUnit;
+    if (hasDuration) {
+      contractParameters.duration = duration;
+      contractParameters.duration_unit = durationUnit;
+    }
 
     const result = await executeDemoSignal(session.user.id, {
       signalId,
