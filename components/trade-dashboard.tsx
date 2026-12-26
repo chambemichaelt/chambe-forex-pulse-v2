@@ -407,7 +407,24 @@ export function TradeDashboard() {
           }),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Deriv quote unavailable');
+        if (!response.ok) {
+          const details = data.details;
+          if (details?.field === 'payout_per_point' && Array.isArray(details.payout_per_point_choices) && details.payout_per_point_choices.length > 0) {
+            const suggested = Number(details.payout_per_point_choices[Math.floor(details.payout_per_point_choices.length / 2)]);
+            if (Number.isFinite(suggested) && suggested > 0 && suggested !== Number(form.payoutPerPoint)) {
+              setForm((current) => ({ ...current, payoutPerPoint: suggested }));
+              return;
+            }
+          }
+          if (details?.field === 'barrier' && Array.isArray(details.barrier_choices) && details.barrier_choices.length > 0) {
+            const suggested = String(details.barrier_choices[Math.floor(details.barrier_choices.length / 2)]);
+            if (suggested && suggested !== String(form.barrier)) {
+              setForm((current) => ({ ...current, barrier: suggested }));
+              return;
+            }
+          }
+          throw new Error(data.error || 'Deriv quote unavailable');
+        }
         if (!cancelled) setQuote(data);
       } catch (error) {
         if (!cancelled) {
