@@ -1,15 +1,35 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { getSession } from '@/lib/session';
+import { getUserDerivAccounts } from '@/lib/db';
 
 export const runtime = 'nodejs';
-export const maxDuration = 15;
+export const maxDuration = 20;
 
-function requestPublicSocket(symbol: string): Promise<any> {
+const DERIV_API_URL = 'https://api.derivws.com';
+
+async function getAuthenticatedSocketUrl(account: { accountId: string; accessToken: string; connectionType: string }) {
+  const headers: Record<string, string> = { Authorization: 'Bearer ' + account.accessToken };
+  if (account.connectionType === 'pat') {
+    const appId = process.env.DERIV_PAT_APP_ID?.trim();
+    if (!appId) throw new Error('DERIV_PAT_APP_ID is required for this Deriv connection.');
+    headers['Deriv-App-ID'] = appId;
+  }
+  const response = await fetch(
+    DERIV_API_URL + '/trading/v1/options/accounts/' + encodeURIComponent(account.accountId) + '/otp',
+    { method: 'POST', headers, cache: 'no-store' }
+  );
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.errors?.[0]?.message || 'Deriv could not authorize the contract catalogue request.');
+  const url = data.data?.url;
+  if (typeof url !== 'string' || !url.startsWith('wss://')) throw new Error('Deriv did not return an authenticated WebSocket URL.');
+  return url;
+}
+
+function requestContractsFor(socketUrl: string, symbol: string): Promise<any> {
   return new Promise((resolve, reject) => {
-    const socket = new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
-    const timeout = setTimeout(() => {
-      try { socket.close(); } catch { /* ignore */ }
-      reject(new Error('Deriv contract catalogue request timed out.'));
-    }, 10000);
+    const socket = new WebSocket(socketUrl);
+    const timeout = setTimeout(() => finish(new Error('Deriv contract catalogue request timed out.')), 12000);
     let settled = false;
     const finish = (error?: Error, value?: any) => {
       if (settled) return;
@@ -32,25 +52,41 @@ function requestPublicSocket(symbol: string): Promise<any> {
       }
       finish(undefined, response.contracts_for);
     });
-    socket.addEventListener('error', () => finish(new Error('Could not connect to Deriv public market data.')), { once: true });
+    socket.addEventListener('error', () => finish(new Error('Could not connect to Deriv authenticated market data.')), { once: true });
   });
 }
 
 export async function GET(request: Request) {
   const symbol = new URL(request.url).searchParams.get('symbol')?.trim().toUpperCase() || '';
+  const accountId = new URL(request.url).searchParams.get('accountId')?.trim() || '';
   if (!/^[A-Z0-9_]{2,30}$/.test(symbol)) {
     return NextResponse.json({ error: 'A valid Deriv symbol is required.' }, { status: 400 });
   }
+  if (!/^[A-Z0-9]{5,20}$/.test(accountId)) {
+    return NextResponse.json({ error: 'A linked Deriv account is required.' }, { status: 400 });
+  }
 
   try {
-    const catalogue = await requestPublicSocket(symbol);
+    const cookieStore = await cookies();
+    const sessionId = cookieStore.get('session_id')?.value;
+    if (!sessionId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+    const session = await getSession(sessionId);
+    if (!session?.user) return NextResponse.json({ error: 'Session expired' }, { status: 401 });
+
+    const accounts = await getUserDerivAccounts(session.user.id);
+    const account = accounts.find((item) => item.accountId === accountId && item.status === 'active');
+    if (!account) return NextResponse.json({ error: 'This Deriv account is not linked and active on your ForexPulse profile.' }, { status: 403 });
+
+    const socketUrl = await getAuthenticatedSocketUrl(account);
+    const catalogue = await requestContractsFor(socketUrl, symbol);
     const available = Array.isArray(catalogue?.available) ? catalogue.available : [];
     return NextResponse.json({
       symbol,
+      accountId,
       hitCount: catalogue?.hit_count ?? available.length,
       contracts: available.map((item: any) => ({
-        // Preserve Deriv's own contract code and metadata. Do not synthesize
-        // availability, duration limits, barrier counts or contract families.
+        // Preserve Deriv's complete contract catalogue response; the UI only
+        // presents contracts and fields returned for this account and symbol.
         contractType: item.contract_type,
         category: item.contract_category,
         market: item.market,
@@ -77,7 +113,7 @@ export async function GET(request: Request) {
         payoutLimit: item.payout_limit ?? null,
       })),
     }, {
-      headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' },
+      headers: { 'Cache-Control': 'private, no-store' },
     });
   } catch (error) {
     return NextResponse.json({
