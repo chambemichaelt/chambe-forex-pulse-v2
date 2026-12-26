@@ -89,7 +89,7 @@ const defaultForm = {
   duration: 5,
   durationUnit: 'm' as 's' | 'm' | 'h' | 'd' | 't',
   multiplier: 100,
-  growthRate: 0.01,
+  growthRate: 0.03,
   barrier: '',
   barrier2: '',
   cancellation: '',
@@ -338,8 +338,8 @@ export function TradeDashboard() {
             : contracts[0];
           const minimum = parseDerivDuration(selected?.minDuration || undefined);
           const multiplierDefault = Number(selected?.multiplierRange?.[0]);
-          const growthDefault = Number(selected?.growthRateRange?.[0]);
-          const payoutDefault = Number(selected?.displayNumberOfContracts ?? selected?.payoutChoices?.[0]);
+          const growthDefault = Number(selected?.growthRateRange?.includes(current.growthRate) ? current.growthRate : selected?.growthRateRange?.includes(0.03) ? 0.03 : selected?.growthRateRange?.[0]);
+          const payoutDefault = Number(selected?.payoutChoices?.[0]);
           const stakeDefault = Number(selected?.defaultStake);
           return {
             ...current,
@@ -909,7 +909,7 @@ export function TradeDashboard() {
                       <label><input type="checkbox" checked={Boolean(form.takeProfit)} onChange={(event) => setForm((current) => ({ ...current, takeProfit: event.target.checked ? '1' : '' }))} /> Take profit</label>
                       {form.takeProfit ? <input aria-label="Take profit amount" type="number" min="0.01" step="0.01" value={form.takeProfit} onChange={(event) => setForm((current) => ({ ...current, takeProfit: event.target.value }))} /> : null}
 {['MULTUP','MULTDOWN'].includes(form.contractType) ? <><label><input type="checkbox" checked={Boolean(form.stopLoss)} onChange={(event) => setForm((current) => ({ ...current, stopLoss: event.target.checked ? '1' : '' }))} /> Stop loss</label>{form.stopLoss ? <input aria-label="Stop loss amount" type="number" min="0.01" step="0.01" value={form.stopLoss} onChange={(event) => setForm((current) => ({ ...current, stopLoss: event.target.value }))} /> : null}</> : null}
-                      {['MULTUP','MULTDOWN'].includes(form.contractType) && (selectedContract?.cancellationRange?.length ?? 0) > 0 ? <label><input type="checkbox" checked={Boolean(form.cancellation)} onChange={(event) => setForm((current) => ({ ...current, cancellation: event.target.checked ? String(selectedContract?.cancellationRange?.[0] ?? '') : '' }))} /> Deal cancellation</label> : null}
+                      {['MULTUP','MULTDOWN'].includes(form.contractType) && (selectedContract?.cancellationRange?.length ?? 0) > 0 ? <label><input type="checkbox" checked={Boolean(form.cancellation)} onChange={(event) => setForm((current) => ({ ...current, cancellation: event.target.checked ? String(selectedContract?.cancellationRange?.includes('60m') ? '60m' : selectedContract?.cancellationRange?.[0] ?? '') : '' }))} /> Deal cancellation</label> : null}
                       {['MULTUP','MULTDOWN'].includes(form.contractType) && form.cancellation ? <select aria-label="Deal cancellation duration" value={form.cancellation} onChange={(event) => setForm((current) => ({ ...current, cancellation: event.target.value }))}>{selectedContract?.cancellationRange?.map((value) => <option key={String(value)} value={String(value)}>{value}</option>)}</select> : null}
                     </div>
                   ) : null}
