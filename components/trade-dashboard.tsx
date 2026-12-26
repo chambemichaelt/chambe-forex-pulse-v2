@@ -356,6 +356,7 @@ export function TradeDashboard() {
       })
       .then((contracts) => {
         if (cancelled) return;
+        if (!contracts.length) setCatalogError(`Deriv returned no available contracts for ${form.symbol} on this account.`);
         setStakeBounds({});
         setContractCatalog(contracts);
         setForm((current) => {
