@@ -112,6 +112,32 @@ export function getDTraderContractGroups<T extends { contractType: string }>(con
 }
 
 
+
+export function getDTraderStakePresets(contractType: string): number[] {
+  const key =
+    ['CALL','PUT','CALLE','PUTE','HIGHER','LOWER'].includes(contractType) ? 'rise_fall_higher_lower' :
+    ['ONETOUCH','NOTOUCH'].includes(contractType) ? 'touch_no_touch' :
+    ['DIGITMATCH','DIGITDIFF'].includes(contractType) ? 'digits_matches_differs' :
+    ['DIGITEVEN','DIGITODD'].includes(contractType) ? 'digits_even_odd' :
+    ['DIGITOVER','DIGITUNDER'].includes(contractType) ? 'digits_over_under' :
+    ['TURBOSLONG','TURBOSSHORT'].includes(contractType) ? 'turbos' :
+    ['VANILLALONGCALL','VANILLALONGPUT'].includes(contractType) ? 'vanillas' :
+    contractType === 'ACCU' ? 'accumulators' :
+    ['MULTUP','MULTDOWN'].includes(contractType) ? 'multipliers' : '';
+  const presets: Record<string, number[]> = {
+    digits_matches_differs: [1,2,3,5,10,20],
+    digits_even_odd: [1,2,3,5,10,25],
+    digits_over_under: [1,3,5,10,15,25],
+    rise_fall_higher_lower: [1,5,10,20,50,100],
+    touch_no_touch: [1,5,10,25,50,100],
+    turbos: [1,2,5,10,15,25],
+    vanillas: [1,5,10,20,50,75],
+    accumulators: [1,5,10,25,50,100],
+    multipliers: [10,20,50,100,150,250],
+  };
+  return presets[key] ?? [];
+}
+
 export function getDTraderDurationPresets(
   contractType: string,
   market?: string,
