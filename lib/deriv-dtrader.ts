@@ -94,7 +94,14 @@ const FAMILY_DEFINITIONS: DTraderContractFamily[] = [
 
 export function getDTraderContractFamilies<T extends { contractType: string }>(contracts: T[]) {
   const available = new Set(contracts.map((item) => item.contractType));
-  const families = FAMILY_DEFINITIONS.map((family) => ({ ...family, choices: family.choices.filter((choice) => available.has(choice.contractType)) })).filter((family) => family.choices.length > 0);
+  const families = FAMILY_DEFINITIONS.map((family) => {
+    let choices = family.choices.filter((choice) => available.has(choice.contractType));
+    if (family.label === 'Rise/Fall') {
+      if (!available.has('CALL') && available.has('CALLE')) choices = [...choices, { contractType: 'CALLE', label: 'Rise' }];
+      if (!available.has('PUT') && available.has('PUTE')) choices = [...choices, { contractType: 'PUTE', label: 'Fall' }];
+    }
+    return { ...family, choices };
+  }).filter((family) => family.choices.length > 0);
   const known = new Set(FAMILY_DEFINITIONS.flatMap((family) => family.contractTypes));
   const other = contracts.filter((item) => !known.has(item.contractType)).map((item) => ({ label: getDTraderContractPresentation(item.contractType).label, group: 'Other' as const, contractTypes: [item.contractType], choices: [{ contractType: item.contractType, label: getDTraderContractPresentation(item.contractType).label }] }));
   return [...families, ...other];
