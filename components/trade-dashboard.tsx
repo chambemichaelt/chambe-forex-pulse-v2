@@ -774,7 +774,7 @@ export function TradeDashboard() {
                           {groupedSymbols.length === 0 ? <div className="feed-meta">No matching Deriv markets.</div> : null}
                         </div>
                       </div>
-                    </div>/div>
+                    </div>
                   ) : null}
 
                   {contractPickerOpen ? (
