@@ -886,7 +886,7 @@ export function TradeDashboard() {
                     {['TICKHIGH','TICKLOW'].includes(form.contractType) ? <label className="dtrader-field"><span>Selected tick</span><input type="number" min="1" step="1" value={form.selectedTick} onChange={(event) => setForm((current) => ({ ...current, selectedTick: Math.max(1, Number(event.target.value) || 1) }))} /></label> : null}
                   </div>
 
-                  {['CALL','PUT','CALLE','PUTE'].includes(form.contractType) && contractCatalog.some((item) => item.contractType === 'CALLE') && contractCatalog.some((item) => item.contractType === 'PUTE') ? <label className="dtrader-equals"><input type="checkbox" checked={form.allowEquals} onChange={(event) => setForm((current) => ({ ...current, allowEquals: event.target.checked }))} /> Allow equals</label> : null}
+                  {['CALL','PUT','CALLE','PUTE'].includes(form.contractType) && contractCatalog.some((item) => item.contractType === 'CALL') && contractCatalog.some((item) => item.contractType === 'PUT') && contractCatalog.some((item) => item.contractType === 'CALLE') && contractCatalog.some((item) => item.contractType === 'PUTE') ? <label className="dtrader-equals"><input type="checkbox" checked={form.allowEquals} onChange={(event) => setForm((current) => ({ ...current, allowEquals: event.target.checked }))} /> Allow equals</label> : null}
 
                   {['MULTUP','MULTDOWN','ACCU','TURBOSLONG','TURBOSSHORT'].includes(form.contractType) ? (
                     <div className="dtrader-risk-options">
