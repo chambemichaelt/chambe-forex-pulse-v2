@@ -709,3 +709,73 @@ input {
   background: rgba(37, 99, 235, .22);
   color: #dbeafe;
 }
+
+
+.dtrader-market-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 0 0 11px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.dtrader-market-tabs button {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(30, 41, 59, .65);
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.dtrader-market-tabs button.active {
+  border-color: var(--primary);
+  background: rgba(37, 99, 235, .22);
+  color: #dbeafe;
+}
+.dtrader-symbol-subgroup {
+  margin: 8px 0 12px;
+}
+.dtrader-subgroup-heading {
+  margin: 8px 0 5px;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+}
+.dtrader-submarket-heading {
+  margin: 7px 0 5px 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.dtrader-market-item {
+  padding: 0;
+}
+.dtrader-symbol-select {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dtrader-symbol-select > span:first-child {
+  display: grid;
+  gap: 3px;
+}
+.dtrader-favorite-toggle {
+  align-self: stretch;
+  min-width: 38px;
+  border: 0;
+  border-left: 1px solid rgba(148, 163, 184, .16);
+  background: transparent;
+  color: #fbbf24;
+  font-size: 17px;
+  cursor: pointer;
+}
