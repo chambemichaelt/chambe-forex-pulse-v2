@@ -114,7 +114,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Demo signal stake must be between 0.35 and 1.00 account-currency units.' }, { status: 400 });
     }
     const hasExpiry = Number.isInteger(Number(contractParameters.date_expiry)) && Number(contractParameters.date_expiry) > Math.floor(Date.now() / 1000);
-    const hasDuration = Number.isInteger(duration) && duration >= 1 && duration <= 99999999;
+    const hasDuration = Number.isInteger(duration) && duration >= 1;
     const durationRequired = !['MULTUP', 'MULTDOWN', 'ACCU'].includes(contractType);
     if (durationRequired && !hasExpiry && !hasDuration) {
       return NextResponse.json({ error: 'Deriv requires a valid duration or future expiry for this contract.' }, { status: 400 });
