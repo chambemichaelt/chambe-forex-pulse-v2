@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { UserPanel } from './user-panel';
 import type { ConnectionMode } from '@/lib/types';
-import { DTRADER_GROUP_ORDER, contractNeedsBarrier, contractNeedsDuration, getDTraderContractFamilies, getDTraderFamilyForContract } from '@/lib/deriv-dtrader';
+import { DTRADER_GROUP_ORDER, contractNeedsBarrier, contractNeedsDuration, getDTraderContractFamilies, getDTraderFamilyForContract, getDTraderDurationPresets, getDTraderStakePresets } from '@/lib/deriv-dtrader';
 
 type TradeContractType = string;
 
@@ -271,6 +271,11 @@ export function TradeDashboard() {
       : ['t', 's', 'm', 'h', 'd'];
   const durationMin = sameDurationUnit && minContractDuration ? minContractDuration.quantity : 1;
   const durationMax = sameDurationUnit && maxContractDuration ? maxContractDuration.quantity : 99999999;
+  const selectedSymbolInfo = activeSymbols.find((item) => item.symbol === form.symbol);
+  const durationPresetValues = contractNeedsDuration(selectedContract) ? getDTraderDurationPresets(form.contractType, selectedSymbolInfo?.market, selectedSymbolInfo?.submarket, form.symbol, form.durationUnit).filter((value) => !sameDurationUnit || (value >= durationMin && value <= durationMax)) : [];
+  const stakeMin = Math.max(0.35, Number(selectedContract?.minStake ?? 0.35));
+  const stakeMax = Math.min(1, Number(selectedContract?.maxStake ?? 1));
+  const stakePresetValues = getDTraderStakePresets(form.contractType).filter((value) => value >= stakeMin && value <= stakeMax);
 
   useEffect(() => {
     let cancelled = false;
@@ -822,12 +827,14 @@ export function TradeDashboard() {
                     <label className="dtrader-field">
                       <span>Stake</span>
                       <div className="dtrader-stepper">
-                        <button type="button" aria-label="Decrease stake" onClick={() => setForm((current) => ({ ...current, amount: Math.max(0.35, Number((current.amount - 0.1).toFixed(2))) }))}>−</button>
-                        <input type="number" min="0.35" max="1" step="0.01" value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: Math.min(1, Math.max(0.35, Number(event.target.value) || 0.35)) }))} />
+                        <button type="button" aria-label="Decrease stake" onClick={() => setForm((current) => ({ ...current, amount: Math.max(stakeMin, Number((current.amount - 0.1).toFixed(2))) }))}>−</button>
+                        <input type="number" min={stakeMin} max={stakeMax} step="0.01" value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: Math.min(stakeMax, Math.max(stakeMin, Number(event.target.value) || stakeMin)) }))} />
                         <span>{currentUser?.currency || 'USD'}</span>
-                        <button type="button" aria-label="Increase stake" onClick={() => setForm((current) => ({ ...current, amount: Math.min(1, Number((current.amount + 0.1).toFixed(2))) }))}>+</button>
+                        <button type="button" aria-label="Increase stake" onClick={() => setForm((current) => ({ ...current, amount: Math.min(stakeMax, Number((current.amount + 0.1).toFixed(2))) }))}>+</button>
                       </div>
                     </label>
+                    {stakePresetValues.length > 0 ? <div className="dtrader-value-chips">{stakePresetValues.map((value) => <button type="button" key={value} className={form.amount === value ? 'active' : ''} onClick={() => setForm((current) => ({ ...current, amount: value }))}>{value} {currentUser?.currency || 'USD'}</button>)}</div> : null}
+                    {stakeMin > stakeMax ? <div className="feed-meta">This contract's Deriv minimum stake exceeds the ForexPulse demo stake limit of 1 {currentUser?.currency || 'USD'}.</div> : null}
 
                     {contractNeedsDuration(selectedContract) ? (
                       <div className="dtrader-field">
@@ -839,6 +846,7 @@ export function TradeDashboard() {
                           </select>
                         </div>
                         <small className="dtrader-field-hint">Deriv limits: {selectedContract?.minDuration || '—'} – {selectedContract?.maxDuration || '—'}</small>
+                        {durationPresetValues.length > 0 ? <div className="dtrader-duration-presets">{durationPresetValues.map((value) => <button type="button" key={value} className={form.duration === value ? 'active' : ''} onClick={() => setForm((current) => ({ ...current, duration: value }))}>{value}</button>)}</div> : null}
                       </div>
                     ) : null}
 
