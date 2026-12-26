@@ -234,15 +234,26 @@ export function TradeDashboard() {
   const activeContractFamily = getDTraderFamilyForContract(form.contractType);
   const selectedContractPresentation = { label: activeContractFamily.label, group: activeContractFamily.group };
   const filteredSymbols = activeSymbols.filter((item) => `${item.displayName} ${item.symbol} ${item.market ?? ''} ${item.submarket ?? ''}`.toLowerCase().includes(marketSearch.trim().toLowerCase()));
-  const groupedSymbols = Array.from(new Set(filteredSymbols.map((item) => item.market || 'other'))).map((market) => ({ market, symbols: filteredSymbols.filter((item) => (item.market || 'other') === market) }));
+  const getMarketLabel = (market?: string, submarket?: string) => {
+    if (market === 'synthetic_index') return /basket/i.test(submarket || '') ? 'Derived · Baskets' : 'Derived · Synthetics';
+    if (market === 'forex') return 'Forex';
+    if (market === 'indices' || market === 'stock_indices') return 'Stock Indices';
+    if (market === 'cryptocurrency') return 'Cryptocurrencies';
+    if (market === 'commodities') return 'Commodities';
+    return (market || 'Other markets').replaceAll('_', ' ');
+  };
+  const groupedSymbols = Array.from(new Set(filteredSymbols.map((item) => getMarketLabel(item.market, item.submarket)))).map((market) => ({ market, symbols: filteredSymbols.filter((item) => getMarketLabel(item.market, item.submarket) === market) }));
   const contractFamilies = getDTraderContractFamilies(contractCatalog);
   const groupedContracts = DTRADER_GROUP_ORDER.map((group) => ({ group, families: contractFamilies.filter((family) => family.group === group) })).filter((group) => group.families.length > 0);
   const minContractDuration = parseDerivDuration(selectedContract?.minDuration);
   const maxContractDuration = parseDerivDuration(selectedContract?.maxDuration);
   const sameDurationUnit = Boolean(minContractDuration && maxContractDuration && minContractDuration.unit === maxContractDuration.unit);
+  const durationUnitOrder: DerivDurationUnit[] = ['t', 's', 'm', 'h', 'd'];
   const durationUnits: DerivDurationUnit[] = sameDurationUnit && minContractDuration
     ? [minContractDuration.unit]
-    : ['t', 's', 'm', 'h', 'd'];
+    : minContractDuration && maxContractDuration
+      ? durationUnitOrder.slice(durationUnitOrder.indexOf(minContractDuration.unit), durationUnitOrder.indexOf(maxContractDuration.unit) + 1)
+      : ['t', 's', 'm', 'h', 'd'];
   const durationMin = sameDurationUnit && minContractDuration ? minContractDuration.quantity : 1;
   const durationMax = sameDurationUnit && maxContractDuration ? maxContractDuration.quantity : 99999999;
 
@@ -285,11 +296,19 @@ export function TradeDashboard() {
           const selected = contracts.some((item: any) => item.contractType === current.contractType)
             ? contracts.find((item: any) => item.contractType === current.contractType)
             : contracts[0];
-          const minimum = parseDerivDuration(selected?.minDuration);
+          const minimum = parseDerivDuration(selected?.minDuration || undefined);
+          const multiplierDefault = Number(selected?.multiplierRange?.[0]);
+          const growthDefault = Number(selected?.growthRateRange?.[0]);
+          const payoutDefault = Number(selected?.displayNumberOfContracts ?? selected?.payoutChoices?.[0]);
           return {
             ...current,
             contractType: selected?.contractType || 'CALL',
             ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}),
+            ...(Number.isFinite(multiplierDefault) && multiplierDefault > 0 ? { multiplier: multiplierDefault } : {}),
+            ...(Number.isFinite(growthDefault) && growthDefault > 0 ? { growthRate: growthDefault } : {}),
+            ...(Number.isFinite(payoutDefault) && payoutDefault > 0 ? { payoutPerPoint: payoutDefault } : {}),
+            barrier: selected?.barrier || selected?.highBarrier || '',
+            barrier2: selected?.lowBarrier || '',
           };
         });
       })
@@ -357,7 +376,7 @@ export function TradeDashboard() {
       }
     }, 450);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [loggedIn, form.symbol, form.contractType, form.allowEquals, form.amount, form.duration, form.durationUnit, form.multiplier, form.growthRate, form.barrier, form.barrier2, form.cancellation, form.takeProfit, form.stopLoss, form.selectedTick, currentUser?.currency, contractCatalog.length]);
+  }, [loggedIn, form.symbol, form.contractType, form.allowEquals, form.amount, form.duration, form.durationUnit, form.multiplier, form.growthRate, form.barrier, form.barrier2, form.cancellation, form.takeProfit, form.stopLoss, form.selectedTick, form.payoutPerPoint, currentUser?.currency, contractCatalog.length]);
 
   useEffect(() => {
     if (!loggedIn) {
@@ -813,8 +832,7 @@ export function TradeDashboard() {
                     <div className="dtrader-risk-options">
                       <label><input type="checkbox" checked={Boolean(form.takeProfit)} onChange={(event) => setForm((current) => ({ ...current, takeProfit: event.target.checked ? '1' : '' }))} /> Take profit</label>
                       {form.takeProfit ? <input aria-label="Take profit amount" type="number" min="0.01" step="0.01" value={form.takeProfit} onChange={(event) => setForm((current) => ({ ...current, takeProfit: event.target.value }))} /> : null}
-                      <label><input type="checkbox" checked={Boolean(form.stopLoss)} onChange={(event) => setForm((current) => ({ ...current, stopLoss: event.target.checked ? '1' : '' }))} /> Stop loss</label>
-                      {form.stopLoss && ['MULTUP','MULTDOWN'].includes(form.contractType) ? <input aria-label="Stop loss amount" type="number" min="0.01" step="0.01" value={form.stopLoss} onChange={(event) => setForm((current) => ({ ...current, stopLoss: event.target.value }))} /> : null}
+{['MULTUP','MULTDOWN'].includes(form.contractType) ? <><label><input type="checkbox" checked={Boolean(form.stopLoss)} onChange={(event) => setForm((current) => ({ ...current, stopLoss: event.target.checked ? '1' : '' }))} /> Stop loss</label>{form.stopLoss ? <input aria-label="Stop loss amount" type="number" min="0.01" step="0.01" value={form.stopLoss} onChange={(event) => setForm((current) => ({ ...current, stopLoss: event.target.value }))} /> : null}</> : null}
                       {['MULTUP','MULTDOWN'].includes(form.contractType) && (selectedContract?.cancellationRange?.length ?? 0) > 0 ? <label><input type="checkbox" checked={Boolean(form.cancellation)} onChange={(event) => setForm((current) => ({ ...current, cancellation: event.target.checked ? String(selectedContract?.cancellationRange?.[0] ?? '') : '' }))} /> Deal cancellation</label> : null}
                       {['MULTUP','MULTDOWN'].includes(form.contractType) && form.cancellation ? <select aria-label="Deal cancellation duration" value={form.cancellation} onChange={(event) => setForm((current) => ({ ...current, cancellation: event.target.value }))}>{selectedContract?.cancellationRange?.map((value) => <option key={value} value={value}>{value}</option>)}</select> : null}
                     </div>
