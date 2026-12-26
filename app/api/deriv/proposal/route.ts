@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     if (!/^[A-Z0-9]{5,20}$/.test(accountId)) {
       return NextResponse.json({ error: 'A linked Deriv account is required to quote this contract.' }, { status: 400 });
     }
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 10000 || (hasDuration && (!Number.isFinite(duration) || Number(duration) <= 0 || Number(duration) > 99999999)) || (dateExpiry !== undefined && !hasExpiry)) {
+    if (!Number.isFinite(amount) || amount <= 0 || (hasDuration && (!Number.isFinite(duration) || Number(duration) <= 0)) || (dateExpiry !== undefined && !hasExpiry)) {
       return NextResponse.json({ error: 'Stake and duration must be greater than zero.' }, { status: 400 });
     }
     if (!/^[A-Z0-9]{2,20}$/.test(currency) || !['s','m','h','d','t'].includes(durationUnit)) {
