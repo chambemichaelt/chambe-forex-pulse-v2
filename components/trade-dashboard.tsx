@@ -746,9 +746,6 @@ export function TradeDashboard() {
                           </div>
                         </section>
                       ))}
-                          </div>
-                        </section>;
-                      })}
                     </div>
                   ) : null}
 
