@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { UserPanel } from './user-panel';
 import type { ConnectionMode } from '@/lib/types';
-import { DTRADER_GROUP_ORDER, contractNeedsBarrier, contractNeedsDuration, getDTraderContractFamilies, getDTraderFamilyForContract, getDTraderDurationPresets, getDTraderStakePresets } from '@/lib/deriv-dtrader';
+import { DTRADER_GROUP_ORDER, contractNeedsBarrier, contractNeedsDuration, getDTraderContractFamilies, getDTraderFamilyForContract } from '@/lib/deriv-dtrader';
 
 type TradeContractType = string;
 
@@ -82,23 +82,23 @@ type CurrentUser = {
 };
 
 const defaultForm = {
-  symbol: 'R_100',
-  contractType: 'CALL',
+  symbol: '',
+  contractType: '',
   allowEquals: false,
-  amount: 1,
-  duration: 5,
+  amount: 0,
+  duration: 1,
   durationUnit: 'm' as 's' | 'm' | 'h' | 'd' | 't',
   expiryDate: '',
   expiryTime: '23:59',
-  multiplier: 100,
-  growthRate: 0.03,
+  multiplier: 0,
+  growthRate: 0,
   barrier: '',
   barrier2: '',
   cancellation: '',
   takeProfit: '',
   stopLoss: '',
   selectedTick: 1,
-  payoutPerPoint: 1,
+  payoutPerPoint: 0,
 };
 
 type DerivDurationUnit = 's' | 'm' | 'h' | 'd' | 't';
@@ -133,6 +133,7 @@ export function TradeDashboard() {
   const [activeSymbols, setActiveSymbols] = useState<Array<{ symbol: string; displayName: string; market?: string; subgroup?: string; submarket?: string; exchangeIsOpen?: boolean; isTradingSuspended?: boolean; tradeCount?: number }>>([]);
   const [symbolsLoading, setSymbolsLoading] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
   const [loading, setLoading] = useState(true);
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
   const [followers, setFollowers] = useState<LinkedFollower[]>([]);
@@ -278,15 +279,13 @@ export function TradeDashboard() {
       : ['t', 's', 'm', 'h', 'd'];
   const durationMin = sameDurationUnit && minContractDuration ? minContractDuration.quantity : 1;
   const durationMax = sameDurationUnit && maxContractDuration ? maxContractDuration.quantity : 99999999;
-  const selectedSymbolInfo = activeSymbols.find((item) => item.symbol === form.symbol);
-  const durationPresetValues = contractNeedsDuration(selectedContract) ? getDTraderDurationPresets(form.contractType, selectedSymbolInfo?.market, selectedSymbolInfo?.submarket, form.symbol, form.durationUnit).filter((value) => !sameDurationUnit || (value >= durationMin && value <= durationMax)) : [];
   const rawStakeMin = Number(selectedContract?.minStake ?? stakeBounds.min);
   const rawStakeMax = Number(selectedContract?.maxStake ?? stakeBounds.max);
-  const stakeMin = Number.isFinite(rawStakeMin) ? Math.max(0.35, rawStakeMin) : 0.35;
-  const stakeMax = Number.isFinite(rawStakeMax) ? Math.max(stakeMin, rawStakeMax) : 10000;
+  // Never substitute ForexPulse-wide stake limits for Deriv's per-symbol contract limits.
+  const stakeMin = Number.isFinite(rawStakeMin) && rawStakeMin > 0 ? rawStakeMin : 0;
+  const stakeMax = Number.isFinite(rawStakeMax) && rawStakeMax > 0 ? rawStakeMax : 0;
   const enabledCopyAccounts = accounts.filter((account) => account.status === 'active' && account.copyEnabled);
   const executionStakeMax = enabledCopyAccounts.length > 0 ? Math.min(...enabledCopyAccounts.map((account) => Number(account.maxStake || 1))) : 1;
-  const stakePresetValues = getDTraderStakePresets(form.contractType).filter((value) => value >= stakeMin && value <= stakeMax);
   const expiryMinDays = minContractDuration?.unit === 'd' ? minContractDuration.quantity : 1;
   const expiryMaxDays = maxContractDuration?.unit === 'd' ? maxContractDuration.quantity : 365;
   const expiryMinDate = new Date(Date.now() + expiryMinDays * 86400000).toISOString().slice(0, 10);
@@ -334,7 +333,16 @@ export function TradeDashboard() {
   useEffect(() => {
     let cancelled = false;
     setCatalogLoading(true);
-    fetch(`/api/deriv/contracts?symbol=${encodeURIComponent(form.symbol)}&accountId=${encodeURIComponent(currentUser?.accountId || '')}`, { cache: 'no-store' })
+    setCatalogError('');
+    setContractCatalog([]);
+    setQuote(null);
+    setQuoteError('');
+    if (!form.symbol || !currentUser?.accountId) {
+      setCatalogLoading(false);
+      setCatalogError('Select or connect an active Deriv account to load its symbol-specific contracts.');
+      return () => { cancelled = true; };
+    }
+    fetch(`/api/deriv/contracts?symbol=${encodeURIComponent(form.symbol)}&accountId=${encodeURIComponent(currentUser.accountId)}`, { cache: 'no-store' })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Unable to load Deriv contract catalogue');
@@ -355,20 +363,23 @@ export function TradeDashboard() {
           const stakeDefault = Number(selected?.defaultStake);
           return {
             ...current,
-            contractType: selected?.contractType || 'CALL',
+            contractType: selected?.contractType || '',
             ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}),
             ...(Number.isFinite(multiplierDefault) && multiplierDefault > 0 ? { multiplier: multiplierDefault } : {}),
             ...(Number.isFinite(growthDefault) && growthDefault > 0 ? { growthRate: growthDefault } : {}),
             ...(Number.isFinite(payoutDefault) && payoutDefault > 0 ? { payoutPerPoint: payoutDefault } : {}),
             ...(Number.isFinite(stakeDefault) && stakeDefault > 0 ? { amount: Math.min(Number(selected?.maxStake ?? stakeBounds.max ?? 10000), Math.max(Number(selected?.minStake ?? stakeBounds.min ?? 0.35), stakeDefault)) } : {}),
+            multiplier: Number.isFinite(multiplierDefault) && multiplierDefault > 0 ? multiplierDefault : 0,
+            growthRate: Number.isFinite(growthDefault) && growthDefault > 0 ? growthDefault : 0,
+            payoutPerPoint: Number.isFinite(payoutDefault) && payoutDefault > 0 ? payoutDefault : 0,
             barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[Math.floor(selected.barrierChoices.length / 2)] : selected?.barrier || selected?.highBarrier) ?? ''),
             barrier2: selected?.contractType === 'ACCU' ? '' : String(selected?.lowBarrier ?? ''),
             ...(selected?.expiryType === 'endtime' ? { expiryDate: new Date(Date.now() + (minimum?.unit === 'd' ? minimum.quantity : 1) * 86400000).toISOString().slice(0, 10), expiryTime: '23:59' } : {}),
           };
         });
       })
-      .catch(() => {
-        if (!cancelled) setContractCatalog([]);
+      .catch((error) => {
+        if (!cancelled) { setContractCatalog([]); setCatalogError(error instanceof Error ? error.message : 'Unable to load this symbol’s Deriv contracts.'); }
       })
       .finally(() => {
         if (!cancelled) setCatalogLoading(false);
@@ -377,7 +388,7 @@ export function TradeDashboard() {
   }, [form.symbol, currentUser?.accountId]);
 
   useEffect(() => {
-    if (!loggedIn || !form.symbol || !form.contractType || contractCatalog.length === 0) {
+    if (!loggedIn || !form.symbol || !form.contractType || !selectedContract || contractCatalog.length === 0 || !Number.isFinite(form.amount) || form.amount <= 0) {
       setQuote(null);
       setQuoteError('');
       return;
@@ -430,7 +441,7 @@ export function TradeDashboard() {
             const maximum = Number(details.max_stake ?? details.max);
             if (Number.isFinite(minimum) || Number.isFinite(maximum)) {
               setStakeBounds({ ...(Number.isFinite(minimum) ? { min: minimum } : {}), ...(Number.isFinite(maximum) ? { max: maximum } : {}) });
-              const corrected = Math.max(Number.isFinite(minimum) ? minimum : 0.35, Math.min(Number.isFinite(maximum) ? maximum : 10000, Number(form.amount)));
+              const corrected = Math.max(Number.isFinite(minimum) ? minimum : 0, Math.min(Number.isFinite(maximum) ? maximum : Number(form.amount), Number(form.amount)));
               if (corrected !== Number(form.amount)) {
                 setForm((current) => ({ ...current, amount: corrected }));
                 return;
@@ -897,6 +908,8 @@ export function TradeDashboard() {
                     </div>
                   ) : null}
 
+                  {catalogLoading ? <div className="feed-meta">Loading {form.symbol} contract types and parameters from Deriv…</div> : null}
+                  {catalogError ? <div className="error-message" role="alert">{catalogError}</div> : null}
                   <div className="dtrader-contract-heading">
                     <div><span className="dtrader-picker-kicker">Selected contract</span><strong>{selectedContractPresentation.label}</strong></div>
                     <span className="dtrader-contract-category">{selectedContractPresentation.group}</span>
@@ -906,13 +919,13 @@ export function TradeDashboard() {
                     <label className="dtrader-field">
                       <span>Stake</span>
                       <div className="dtrader-stepper">
-                        <button type="button" aria-label="Decrease stake" onClick={() => setForm((current) => ({ ...current, amount: Math.max(stakeMin, Number((current.amount - 0.1).toFixed(2))) }))}>−</button>
-                        <input type="number" min={stakeMin} max={stakeMax} step="0.01" value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: Math.min(stakeMax, Math.max(stakeMin, Number(event.target.value) || stakeMin)) }))} />
+                        <button type="button" aria-label="Decrease stake" disabled={!stakeMin || form.amount <= stakeMin} onClick={() => setForm((current) => ({ ...current, amount: Math.max(stakeMin, Number((current.amount - 0.1).toFixed(2))) }))}>−</button>
+                        <input type="number" min={stakeMin || undefined} max={stakeMax || undefined} step="0.01" value={form.amount || ''} placeholder={selectedContract?.defaultStake ? String(selectedContract.defaultStake) : 'Enter stake'} onChange={(event) => { const value = Number(event.target.value); setForm((current) => ({ ...current, amount: Number.isFinite(value) ? Math.max(stakeMin || 0, stakeMax ? Math.min(stakeMax, value) : value) : 0 })); }} />
                         <span>{currentUser?.currency || 'USD'}</span>
-                        <button type="button" aria-label="Increase stake" onClick={() => setForm((current) => ({ ...current, amount: Math.min(stakeMax, Number((current.amount + 0.1).toFixed(2))) }))}>+</button>
+                        <button type="button" aria-label="Increase stake" disabled={!stakeMax || form.amount >= stakeMax} onClick={() => setForm((current) => ({ ...current, amount: Math.min(stakeMax, Number((current.amount + 0.1).toFixed(2))) }))}>+</button>
                       </div>
+                      <small className="dtrader-field-hint">Deriv stake limits: {selectedContract?.minStake ?? 'not supplied'} – {selectedContract?.maxStake ?? 'not supplied'} {currentUser?.currency || 'USD'} · Default: {selectedContract?.defaultStake ?? 'not supplied'}</small>
                     </label>
-                    {stakePresetValues.length > 0 ? <div className="dtrader-value-chips">{stakePresetValues.map((value) => <button type="button" key={value} className={form.amount === value ? 'active' : ''} onClick={() => setForm((current) => ({ ...current, amount: value }))}>{value} {currentUser?.currency || 'USD'}</button>)}</div> : null}
                     {form.amount > executionStakeMax || stakeMin > executionStakeMax ? <div className="feed-meta">Deriv quote is available, but ForexPulse demo execution is capped at {executionStakeMax.toFixed(2)} {currentUser?.currency || 'USD'} per account. Reduce the stake or adjust the account's demo limit before placing this demo order.</div> : null}
 
                     {contractNeedsDuration(selectedContract) ? (
@@ -925,7 +938,6 @@ export function TradeDashboard() {
                           </select>
                         </div>
                         <small className="dtrader-field-hint">Deriv limits: {selectedContract?.minDuration || '—'} – {selectedContract?.maxDuration || '—'}</small>
-                        {durationPresetValues.length > 0 ? <div className="dtrader-duration-presets">{durationPresetValues.map((value) => <button type="button" key={value} className={form.duration === value ? 'active' : ''} onClick={() => setForm((current) => ({ ...current, duration: value }))}>{value}</button>)}</div> : null}
                       </div>
                     ) : null}
                     {selectedContract?.expiryType === 'endtime' ? <div className="dtrader-field dtrader-expiry-field"><span>Expiry (GMT)</span><div className="dtrader-duration-row"><input aria-label="Expiry date" type="date" min={expiryMinDate} max={expiryMaxDate} value={form.expiryDate} onChange={(event) => setForm((current) => ({ ...current, expiryDate: event.target.value }))} /><input aria-label="Expiry time GMT" type="time" value={form.expiryTime} onChange={(event) => setForm((current) => ({ ...current, expiryTime: event.target.value }))} /></div><small className="dtrader-field-hint">Choose an expiry within Deriv's date range. Time is GMT.</small></div> : null}
