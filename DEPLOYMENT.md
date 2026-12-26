@@ -1,113 +1,102 @@
-# Forex Pulse - Production Deployment Guide
+# Forex Pulse — safe deployment and acceptance guide
 
-## Quick Setup
+## Production configuration
 
-```bash
+Production app URL:
+https://chambe-forex-pulse-v2-dsk7.vercel.app
+
+Deriv OAuth callback:
+https://chambe-forex-pulse-v2-dsk7.vercel.app/api/deriv/callback
+
+Deriv OAuth App ID: 34yYmvMto9OabbxhKj2Rz
+Deriv PAT App ID: 34BUeZOMUdRe2DRWNrGkt
+
+Required Vercel environment variables:
+- DERIV_APP_ID
+- NEXT_PUBLIC_DERIV_APP_ID
+- NEXT_PUBLIC_APP_URL
+- NEXT_PUBLIC_DERIV_REDIRECT_URI
+- DERIV_PAT_APP_ID
+- DATABASE_URL
+- DERIV_TOKEN_SECRET (unique random value, 32+ characters)
+- OWNER_DERIV_ACCOUNT_ID
+- OWNER_EMAIL
+- OWNER_NAME
+
+Execution kill switch:
+- Preview: FOREXPULSE_DEMO_EXECUTION_ENABLED=true
+- Production and Development: FOREXPULSE_DEMO_EXECUTION_ENABLED=false
+
+Never expose DATABASE_URL, DERIV_TOKEN_SECRET, OAuth tokens, or PATs through NEXT_PUBLIC variables.
+
+## Database initialization
+
+Run the schema initializer from a trusted environment with DATABASE_URL configured:
+
+```powershell
 npm install
-npm run dev
+node scripts/setup-trading-schema.mjs
 ```
 
-## Environment Variables
+The initializer creates the user, Deriv account, session, broadcaster-follower, trade, commission, demo execution settings, execution run/order, and daily stake reservation tables. It is safe to re-run because it uses CREATE TABLE IF NOT EXISTS and additive ALTER TABLE statements. Back up production before any schema change.
 
-Create `.env.local` with:
+## Customer connection and multi-account model
 
-```bash
-# Deriv OAuth Configuration
-NEXT_PUBLIC_DERIV_APP_ID=34yYmvMto9OabbxhKj2Rz
-NEXT_PUBLIC_DERIV_REDIRECT_URI=https://chambe-forex-pulse-v2.vercel.app
-NEXT_PUBLIC_DERIV_APP_NAME=Forex Pulse
-NEXT_PUBLIC_DERIV_SHOW_APP_NAME=true
-NEXT_PUBLIC_DERIV_REFERRAL_LINK=https://t.deriv.link?t=7VWTAVCN8423
-NEXT_PUBLIC_DERIV_OAUTH_SCOPES=read,trade
-NEXT_PUBLIC_DERIV_ENV=production
-NEXT_PUBLIC_FONT_FAMILY=Poppins
-```
+1. Customer registers with a Forex Pulse profile.
+2. A follower supplies the broadcaster's Forex Pulse ID.
+3. Customer connects Deriv through OAuth (recommended) or PAT.
+4. Every active Deriv Options account returned by Deriv is linked to the same Forex Pulse profile.
+5. Each account has its own encrypted token record and independent selected-account state.
+6. Customers can select or disconnect their own accounts.
+7. The authenticated GET /api/deriv/accounts endpoint lists account metadata only; it never returns tokens.
+8. Each customer must explicitly enable demo copy for each demo account they want to include.
 
-## Vercel Deployment
+Deriv OAuth access tokens expire and Deriv does not issue refresh tokens. Reconnect after expiry or 401.
 
-### Step 1: Connect to Vercel
-1. Go to https://vercel.com
-2. Click **"New Project"**
-3. Select **"Import Git Repository"**
-4. Choose your GitHub repo: `chambemichaelt/chambe-forex-pulse-v2`
-5. Click **"Import"**
+## Deriv Options contract families
 
-### Step 2: Add Environment Variables
-1. In Vercel project settings, go to **"Environment Variables"**
-2. Add each variable:
+The execution engine is contract-type driven, not CALL/PUT-only. It accepts the current Deriv proposal-schema contract types, including CALL/PUT (Rise/Fall), HIGHER/LOWER, UPORDOWN, MULTUP/MULTDOWN, VANILLALONGCALL/VANILLALONGPUT, ACCU, TURBOSLONG/TURBOSSHORT, Touch/No Touch, In/Out, Asians, Digits, Tick High/Low, Reset, Run and Expiry contracts.
 
-```
-NEXT_PUBLIC_DERIV_APP_ID = 34yYmvMto9OabbxhKj2Rz
-NEXT_PUBLIC_DERIV_REDIRECT_URI = https://chambe-forex-pulse-v2.vercel.app
-NEXT_PUBLIC_DERIV_APP_NAME = Forex Pulse
-NEXT_PUBLIC_DERIV_SHOW_APP_NAME = true
-NEXT_PUBLIC_DERIV_REFERRAL_LINK = https://t.deriv.link?t=7VWTAVCN8423
-NEXT_PUBLIC_DERIV_OAUTH_SCOPES = read,trade
-NEXT_PUBLIC_DERIV_ENV = production
-NEXT_PUBLIC_FONT_FAMILY = Poppins
-```
+- GET /api/deriv/contracts?symbol=R_100 reads Deriv's live `contracts_for` catalogue. The symbol catalogue is authoritative for which contracts are offered on each underlying.
+- POST /api/trade/broadcast accepts `contractType` and `contractParameters`.
+- Contract-specific parameters include barriers, multiplier, cancellation, take-profit/stop-loss limit orders, accumulator growth rate, duration/expiry, selected tick and payout-per-point.
+- PAT bulk execution and OAuth WebSocket execution use the same contract parameter model, with account-specific currency and stake.
+- Deriv's proposal response remains the final validation of contract availability and required parameters.
 
-3. Click **"Save"**
+## Demo execution workflow
 
-### Step 3: Deploy
-1. Vercel will auto-deploy on push to main
-2. Or click **"Deploy"** manually
-3. Wait for build to complete (should take ~2 minutes)
-4. Check deployment at: https://chambe-forex-pulse-v2.vercel.app
+The preview environment can execute demo contracts only. Real-money accounts are rejected by both the account opt-in endpoint and the execution engine.
 
-## Deriv Dashboard Setup
+- PAT-connected accounts use Deriv's Bulk Purchase Beta endpoint, which accepts up to 100 PAT/account pairs per request. PAT tokens must carry trade scope and match their own account.
+- OAuth-connected accounts use the account-specific OTP REST endpoint followed by an authenticated Deriv demo WebSocket connection.
+- A broadcaster's own enabled demo accounts and only their explicitly linked, enabled follower demo accounts are eligible.
+- Customers opt in per account; default is OFF.
+- Demo stake per trade is capped at 1.00 account-currency unit; daily reserved stake is capped at 5.00 account-currency units by default. The customer can lower these limits, not raise them above the platform caps.
+- One open Forex Pulse-managed demo contract is allowed per account. The dashboard reconciles contract status approximately once per minute.
+- A unique signal ID prevents the same broadcaster signal from being purchased twice.
+- If a buy response is lost, the engine checks the customer's Deriv statement using app ID, amount, symbol, contract type, and transaction time before deciding whether a purchase happened.
+- Unresolved purchase outcomes remain pending and block another order on that account; they are never blindly retried.
+- Daily stake reservations are atomic and use the Africa/Harare calendar day.
+- Failed orders release their reserved stake.
+- Production demo execution remains globally disabled. Do not enable it there until Preview tests pass.
 
-### Step 1: Register Callback URLs
-1. Go to https://deriv.com/app/account-settings
-2. Click **"Security"** or **"OAuth Applications"**
-3. Find your app: **Forex Pulse** (App ID: 34yYmvMto9OabbxhKj2Rz)
-4. Add these URLs to **"Authorized Redirect URIs"**:
-   - `https://chambe-forex-pulse-v2.vercel.app`
-   - `https://chambe-forex-pulse-v2.vercel.app/api/deriv/callback`
-5. Click **"Save"**
+The daily cap is a cap on stake deployed by Forex Pulse, not a guaranteed loss limit. Manual trades outside Forex Pulse are not included in the app's reservation counter.
 
-### Step 2: Verify OAuth Scopes
-1. In your Deriv app settings, ensure these scopes are enabled:
-   - **read** (read account info)
-   - **trade** (execute trades)
-2. Click **"Save"**
+## Real-money execution
 
-## Verification Checklist
+Real-money execution is not implemented or enabled. Do not switch the production kill switch on. Before a live engine is considered, it must pass separate real-account authorization, risk, idempotency, monitoring, emergency-stop, reconciliation, and customer-consent reviews. No deposit, withdrawal, or transfer scope is requested.
 
-- [ ] Repo pushed to GitHub
-- [ ] Environment variables set in Vercel
-- [ ] App deployed to vercel.app domain
-- [ ] Redirect URLs whitelisted in Deriv
-- [ ] Visit https://chambe-forex-pulse-v2.vercel.app
-- [ ] Click **"Connect Deriv Account"**
-- [ ] Redirects to Deriv OAuth login
-- [ ] After login, redirects back to app
-- [ ] User panel shows account info
-- [ ] "Logout" button works
+The Deriv Bulk Purchase endpoint is Beta and requires per-account PATs. OAuth tokens are not sent to that endpoint.
 
-## Live Features
+## API smoke checks
 
-✅ Deriv OAuth authentication
-✅ Session management (24-hour expiry)
-✅ User account display (email, balance, currency)
-✅ Three trading modes: broadcast, read-only, independent
-✅ Real-time trade feed (5-second polling)
-✅ Commission tracking (3% on close)
-✅ Follower account management
-✅ Master trade panel
+- GET /api/health — deployment health
+- GET /api/deriv/accounts — current customer's account list
+- GET /api/deriv/execution-settings — per-account demo copy settings
+- POST /api/deriv/execution-settings — customer opt-in/settings
+- POST /api/trade/broadcast — owner/broadcaster demo-only execution
+- POST /api/trade/reconcile — owner/broadcaster demo contract status reconciliation
+- GET /api/trade/executions — role-scoped execution history
+- GET /api/followers/list — owner/broadcaster follower registry
 
-## Production Notes
-
-- Sessions are in-memory; upgrade to Redis for production scaling
-- Trade data is mock; integrate real Deriv API for live trades
-- Follower accounts are mock; implement real follower sync
-- Add rate limiting on API routes for security
-- Add logging and monitoring for production stability
-
-## Support
-
-For issues:
-1. Check Vercel deployment logs
-2. Check browser console for errors
-3. Verify Deriv app settings
-4. Verify environment variables are set
+A successful build or health response is not proof of a successful Deriv OAuth or demo trade. Complete the acceptance tests with at least two separate demo customer profiles before any broader rollout.

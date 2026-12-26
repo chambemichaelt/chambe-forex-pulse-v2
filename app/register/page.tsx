@@ -233,6 +233,13 @@ export default function RegisterPage() {
             Choose your role and create your Forex Pulse profile.
           </p>
 
+          <a href="/api/deriv/login" className="primary-button full button-link">
+            Already have a profile? Continue with Deriv
+          </a>
+          <p className="feed-meta">
+            Your existing profile will be recovered automatically when your Deriv account email matches it. You do not need to register again.
+          </p>
+
           <div className="role-choice-grid">
             <button
               type="button"

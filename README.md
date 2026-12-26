@@ -1,37 +1,37 @@
-# Forex Pulse Copy Trading App
+# Chambe Forex Pulse
 
-A clean, production-ready foundation for a Deriv-based copy-trading dashboard.
+Multi-customer Deriv account connection and demo copy-trading platform.
 
-## Quick run
+## Stack
+- Next.js 16.5.3 / React 19.2.3
+- Neon PostgreSQL
+- Deriv OAuth 2.0 Authorization Code + PKCE
+- Deriv REST API for account authorization, OTP, and PAT bulk purchase
+- Deriv authenticated WebSocket API for OAuth demo execution
 
-```bash
-npm install
-npm run dev
-```
+## Production configuration
+See .env.example, DERIV_SETUP.md, and DEPLOYMENT.md.
+Production OAuth callback:
+https://chambe-forex-pulse-v2-dsk7.vercel.app/api/deriv/callback
 
-## Production environment
+Server-only secrets include DATABASE_URL and DERIV_TOKEN_SECRET. Never prefix secrets or customer tokens with NEXT_PUBLIC_.
 
-Create a `.env.local` file with the values below:
+## Multi-account model
+- One Forex Pulse profile can link multiple Deriv Options accounts.
+- Each customer authorizes their own accounts through OAuth or PAT.
+- Each account token is encrypted at rest and never returned to browser code.
+- Broadcaster-to-follower links are explicit and stored in PostgreSQL.
+- Customers can select or disconnect their own accounts.
+- Customers opt in separately for each demo account.
 
-```bash
-NEXT_PUBLIC_DERIV_APP_ID=34yYmvMto9OabbxhKj2Rz
-NEXT_PUBLIC_DERIV_REDIRECT_URI=https://chambe-forex-pulse-v2.vercel.app
-NEXT_PUBLIC_DERIV_APP_NAME=Forex Pulse
-NEXT_PUBLIC_DERIV_SHOW_APP_NAME=true
-NEXT_PUBLIC_DERIV_REFERRAL_LINK=https://t.deriv.link?t=7VWTAVCN8423
-NEXT_PUBLIC_DERIV_OAUTH_SCOPES=read,trade
-NEXT_PUBLIC_DERIV_ENV=production
-NEXT_PUBLIC_FONT_FAMILY=Poppins
-```
+## Demo execution
+- PAT-connected demo accounts use Deriv's Bulk Purchase Beta endpoint (up to 100 account/PAT pairs per request).
+- OAuth-connected demo accounts use account-specific OTP and authenticated demo WebSocket connections.
+- Only the broadcaster's own opted-in demo accounts and explicitly linked, opted-in follower demo accounts are eligible.
+- Per-account max stake is capped at 1.00 account-currency unit and daily reserved stake at 5.00 by default.
+- One open Forex Pulse-managed demo contract is allowed per account; the dashboard reconciles contract status periodically.
+- Unique signal IDs prevent duplicate submissions.
+- Real-money accounts are rejected by the execution engine.
 
-## Architecture
-
-- master broadcaster dashboard
-- follower account links
-- broadcast / read-only / independent modes
-- 3% commission tracking
-- live trade feed
-
-## Important note
-
-This repo is the clean foundation for the real product. The actual live Deriv OAuth token exchange and trade execution must be completed on the live Vercel deployment with the real Deriv app credentials and allowed redirect URL.
+## Safety
+Preview demo execution is enabled for testing. Production and Development demo execution remain disabled by a server-side kill switch. Real-money execution, payment operations, and commission settlement are not enabled. Do not switch on production trading without a separate reviewed live-execution implementation and end-to-end acceptance process.

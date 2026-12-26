@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getSession } from '@/lib/session';
-import { updateFollowerStatus, updateFollowerRole, deleteFollowerAccount } from '@/lib/db';
+import { updateFollowerStatus, updateFollowerRole, deleteFollowerAccount, getBroadcasterFollowers, updateBroadcasterFollowerStatus } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,6 +64,16 @@ export async function PATCH(req: Request) {
         { error: 'followerId is required' },
         { status: 400 }
       );
+    }
+
+    if (authorization.user.role !== 'owner') {
+      const linkedAccounts = await getBroadcasterFollowers(authorization.user.id);
+      if (!linkedAccounts.some((account) => account.id === followerId)) {
+        return NextResponse.json(
+          { error: 'This follower is not linked to your broadcaster account' },
+          { status: 404 }
+        );
+      }
     }
 
     /*
@@ -130,10 +140,28 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const updated = await updateFollowerStatus(
-      followerId,
-      status as 'active' | 'paused' | 'inactive'
-    );
+    let updated: Awaited<ReturnType<typeof updateFollowerStatus>>;
+    if (authorization.user.role === 'owner') {
+      updated = await updateFollowerStatus(
+        followerId,
+        status as 'active' | 'paused' | 'inactive'
+      );
+    } else {
+      const linkedAccount = (await getBroadcasterFollowers(authorization.user.id))
+        .find((account) => account.id === followerId);
+      if (!linkedAccount) {
+        return NextResponse.json({ error: 'Follower is not linked to this broadcaster' }, { status: 404 });
+      }
+      const changed = await updateBroadcasterFollowerStatus(
+        authorization.user.id,
+        linkedAccount.userId,
+        status as 'active' | 'paused' | 'inactive'
+      );
+      if (!changed) {
+        return NextResponse.json({ error: 'Follower link could not be updated' }, { status: 404 });
+      }
+      updated = { ...linkedAccount, status };
+    }
 
     if (!updated) {
       return NextResponse.json(

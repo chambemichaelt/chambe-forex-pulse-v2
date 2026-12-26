@@ -1,7 +1,6 @@
 /**
- * Shared in-memory persistence layer for followers, trades, and commissions.
- * This keeps the app working without an external database while staying organized
- * for a future move to PostgreSQL / Redis.
+ * Durable Neon PostgreSQL persistence for Forex Pulse users, Deriv accounts,
+ * broadcaster relationships, sessions, trades, and commissions.
  */
 
 import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'crypto';
@@ -33,6 +32,7 @@ export interface FollowerAccount {
   connectionType: 'oauth' | 'pat';
   accessToken: string;
   refreshToken?: string;
+  tokenExpiresAt?: string | null;
   scopes: string[];
   status: FollowerStatus;
   createdAt: string;
@@ -68,37 +68,71 @@ const followers = new Map<string, FollowerAccount>();
 const trades = new Map<string, TradeRecord>();
 const commissions = new Map<string, CommissionRecord>();
 
-const TOKEN_SECRET = process.env.DERIV_TOKEN_SECRET ?? 'forex-pulse-dev-secret';
+const LEGACY_TOKEN_SECRET = 'forex-pulse-dev-secret';
 const IV_LENGTH = 16;
 
-function deriveKey(): Buffer {
-  return createHash('sha256').update(TOKEN_SECRET).digest();
+function deriveKey(secret: string): Buffer {
+  return createHash('sha256').update(secret).digest();
+}
+
+function getTokenSecret(): string {
+  const secret = process.env.DERIV_TOKEN_SECRET?.trim();
+  if (!secret || secret.length < 32) {
+    throw new Error('DERIV_TOKEN_SECRET must be configured with at least 32 characters before storing Deriv tokens.');
+  }
+  return secret;
 }
 
 export function encryptToken(value: string): string {
-  const iv = randomBytes(IV_LENGTH);
-  const cipher = createCipheriv('aes-256-cbc', deriveKey(), iv);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', deriveKey(getTokenSecret()), iv);
   const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
-  return `${iv.toString('hex')}:${encrypted.toString('hex')}`;
+  const tag = cipher.getAuthTag();
+  return `v2:${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`;
 }
 
 export function decryptToken(encrypted: string): string {
-  const [ivHex, encryptedHex] = encrypted.split(':');
-  if (!ivHex || !encryptedHex) {
-    return encrypted;
+  if (encrypted.startsWith('v2:')) {
+    const [, ivHex, tagHex, ciphertextHex] = encrypted.split(':');
+    if (!ivHex || !tagHex || !ciphertextHex) {
+      throw new Error('Invalid encrypted Deriv token format.');
+    }
+    const decipher = createDecipheriv(
+      'aes-256-gcm',
+      deriveKey(getTokenSecret()),
+      Buffer.from(ivHex, 'hex')
+    );
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+    return Buffer.concat([
+      decipher.update(Buffer.from(ciphertextHex, 'hex')),
+      decipher.final(),
+    ]).toString('utf8');
   }
 
-  try {
-    const iv = Buffer.from(ivHex, 'hex');
-    const decipher = createDecipheriv('aes-256-cbc', deriveKey(), iv);
-    const decrypted = Buffer.concat([
-      decipher.update(Buffer.from(encryptedHex, 'hex')),
-      decipher.final(),
-    ]);
-    return decrypted.toString('utf8');
-  } catch (error) {
-    return encrypted;
+  // Backward compatibility for existing AES-CBC records.
+  const [ivHex, encryptedHex] = encrypted.split(':');
+  if (!ivHex || !encryptedHex) {
+    throw new Error('Unrecognized Deriv token encryption format.');
   }
+  const iv = Buffer.from(ivHex, 'hex');
+  const ciphertext = Buffer.from(encryptedHex, 'hex');
+  const secrets = [
+    process.env.DERIV_TOKEN_SECRET?.trim(),
+    LEGACY_TOKEN_SECRET,
+  ].filter((secret): secret is string => Boolean(secret));
+
+  for (const secret of secrets) {
+    try {
+      const decipher = createDecipheriv('aes-256-cbc', deriveKey(secret), iv);
+      return Buffer.concat([
+        decipher.update(ciphertext),
+        decipher.final(),
+      ]).toString('utf8');
+    } catch {
+      // Continue to the legacy key for records created before key configuration.
+    }
+  }
+  throw new Error('Unable to decrypt Deriv token. Verify DERIV_TOKEN_SECRET and migrate legacy records.');
 }
 
 async function generateForexPulseId(): Promise<string> {
@@ -170,6 +204,61 @@ export async function createForexPulseUser(input: {
 
   const row = rows[0];
 
+  return {
+    id: row.id,
+    forexPulseId: row.forex_pulse_id,
+    email: row.email,
+    name: row.name,
+    role: row.role,
+    status: row.status,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+  };
+}
+
+export async function ensureOwnerUser(input: {
+  email: string;
+  name: string;
+}): Promise<ForexPulseUser> {
+  const normalizedEmail = input.email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new Error('OWNER_EMAIL must be a valid email address.');
+  }
+
+  const existing = await getForexPulseUserByEmail(normalizedEmail);
+  if (existing) {
+    const rows = await sql`
+      UPDATE forex_pulse_users
+      SET role = 'owner', status = 'active', updated_at = NOW()
+      WHERE id = ${existing.id}
+      RETURNING id, forex_pulse_id, email, name, role, status, created_at, updated_at
+    `;
+    const row = rows[0];
+    return {
+      id: row.id,
+      forexPulseId: row.forex_pulse_id,
+      email: row.email,
+      name: row.name,
+      role: row.role,
+      status: row.status,
+      createdAt: new Date(row.created_at).toISOString(),
+      updatedAt: new Date(row.updated_at).toISOString(),
+    };
+  }
+
+  const id = `user_${Date.now()}_${randomBytes(8).toString('hex')}`;
+  const forexPulseId = await generateForexPulseId();
+  const rows = await sql`
+    INSERT INTO forex_pulse_users (
+      id, forex_pulse_id, email, name, role, status, created_at, updated_at
+    )
+    VALUES (
+      ${id}, ${forexPulseId}, ${normalizedEmail}, ${input.name.trim() || 'Forex Pulse Owner'},
+      'owner', 'active', NOW(), NOW()
+    )
+    RETURNING id, forex_pulse_id, email, name, role, status, created_at, updated_at
+  `;
+  const row = rows[0];
   return {
     id: row.id,
     forexPulseId: row.forex_pulse_id,
@@ -387,14 +476,18 @@ export async function registerFollowerAccount(input: {
   accountId: string;
   accessToken: string;
   refreshToken?: string;
+  tokenExpiresAt?: string | null;
   scopes: string[];
   role?: ForexPulseAccountRole;
   connectionType?: 'oauth' | 'pat';
 }): Promise<FollowerAccount> {
   const existing = await getFollowerAccountByAccountId(input.accountId);
+  if (existing && existing.userId !== input.userId) {
+    throw new Error('This Deriv account is already linked to another Forex Pulse profile. Contact support to resolve ownership.');
+  }
   const now = new Date().toISOString();
 
-  const role = existing?.role ?? input.role ?? 'follower';
+  const role = input.role ?? existing?.role ?? 'follower';
   const connectionType = input.connectionType ?? existing?.connectionType ?? 'oauth';
   const id =
     existing?.id ??
@@ -418,6 +511,7 @@ export async function registerFollowerAccount(input: {
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -433,6 +527,7 @@ export async function registerFollowerAccount(input: {
       ${connectionType},
       ${encryptedAccessToken},
       ${encryptedRefreshToken ?? null},
+      ${input.tokenExpiresAt ?? null},
       ${input.scopes},
       'active',
       ${existing?.createdAt ?? now},
@@ -440,16 +535,17 @@ export async function registerFollowerAccount(input: {
     )
     ON CONFLICT (account_id)
     DO UPDATE SET
-      user_id = EXCLUDED.user_id,
       role = EXCLUDED.role,
       email = EXCLUDED.email,
       login_id = EXCLUDED.login_id,
       connection_type = EXCLUDED.connection_type,
       access_token = EXCLUDED.access_token,
       refresh_token = EXCLUDED.refresh_token,
+      token_expires_at = EXCLUDED.token_expires_at,
       scopes = EXCLUDED.scopes,
       status = 'active',
       updated_at = EXCLUDED.updated_at
+    WHERE deriv_accounts.user_id = EXCLUDED.user_id
     RETURNING
       id,
       user_id,
@@ -460,6 +556,7 @@ export async function registerFollowerAccount(input: {
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -467,6 +564,9 @@ export async function registerFollowerAccount(input: {
   `;
 
   const row = rows[0];
+  if (!row) {
+    throw new Error('This Deriv account is already linked to another Forex Pulse profile.');
+  }
 
   return {
     role: row.role,
@@ -478,6 +578,7 @@ export async function registerFollowerAccount(input: {
     connectionType: row.connection_type,
     accessToken: '[stored securely]',
     refreshToken: row.refresh_token ? '[stored securely]' : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -505,6 +606,7 @@ export async function updateFollowerRole(
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -525,6 +627,7 @@ export async function updateFollowerRole(
     connectionType: row.connection_type,
     accessToken: '[stored securely]',
     refreshToken: row.refresh_token ? '[stored securely]' : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -543,6 +646,34 @@ export function getFollowerAccount(id: string): FollowerAccount | null {
   };
 }
 
+export async function getUserDerivAccounts(userId: string): Promise<FollowerAccount[]> {
+  const rows = await sql`
+    SELECT
+      id, user_id, role, email, login_id, account_id, connection_type,
+      access_token, refresh_token, token_expires_at, scopes, status, created_at, updated_at
+    FROM deriv_accounts
+    WHERE user_id = ${userId}
+    ORDER BY created_at ASC
+  `;
+
+  return rows.map((row) => ({
+    role: row.role,
+    id: row.id,
+    userId: row.user_id,
+    email: row.email,
+    loginId: row.login_id,
+    accountId: row.account_id,
+    connectionType: row.connection_type,
+    accessToken: decryptToken(row.access_token),
+    refreshToken: row.refresh_token ? decryptToken(row.refresh_token) : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
+    scopes: row.scopes ?? [],
+    status: row.status,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+  }));
+}
+
 export async function getFollowerAccounts(): Promise<FollowerAccount[]> {
   const rows = await sql`
     SELECT
@@ -555,6 +686,7 @@ export async function getFollowerAccounts(): Promise<FollowerAccount[]> {
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -575,6 +707,7 @@ export async function getFollowerAccounts(): Promise<FollowerAccount[]> {
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -594,6 +727,7 @@ export async function getActiveFollowerAccounts(): Promise<FollowerAccount[]> {
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -615,6 +749,7 @@ export async function getActiveFollowerAccounts(): Promise<FollowerAccount[]> {
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -636,6 +771,7 @@ export async function getFollowerAccountByAccountId(
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -661,6 +797,7 @@ export async function getFollowerAccountByAccountId(
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -682,6 +819,7 @@ export async function getFollowerAccountByUserId(
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -707,6 +845,7 @@ export async function getFollowerAccountByUserId(
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -730,6 +869,7 @@ export async function getFollowerAccountByEmail(
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -755,6 +895,7 @@ export async function getFollowerAccountByEmail(
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
@@ -805,17 +946,19 @@ export async function getBroadcasterFollowers(
       da.email,
       da.login_id,
       da.account_id,
+      da.connection_type,
       da.access_token,
       da.refresh_token,
+      da.token_expires_at,
       da.scopes,
-      da.status,
+      da.status AS account_status,
+      bf.status AS link_status,
       da.created_at,
       da.updated_at
     FROM broadcaster_followers bf
     INNER JOIN deriv_accounts da
       ON da.user_id = bf.follower_user_id
     WHERE bf.broadcaster_user_id = ${broadcasterUserId}
-      AND bf.status = 'active'
     ORDER BY bf.created_at ASC
   `;
 
@@ -831,8 +974,9 @@ export async function getBroadcasterFollowers(
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
-    status: row.status,
+    status: row.link_status !== 'active' ? row.link_status : row.account_status,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
   }));
@@ -914,6 +1058,7 @@ export async function updateFollowerStatus(
       connection_type,
       access_token,
       refresh_token,
+      token_expires_at,
       scopes,
       status,
       created_at,
@@ -936,11 +1081,25 @@ export async function updateFollowerStatus(
     refreshToken: row.refresh_token
       ? decryptToken(row.refresh_token)
       : undefined,
+    tokenExpiresAt: row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
     scopes: row.scopes ?? [],
     status: row.status,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
   };
+}
+
+export async function deleteUserDerivAccount(
+  userId: string,
+  accountId: string
+): Promise<boolean> {
+  const rows = await sql`
+    DELETE FROM deriv_accounts
+    WHERE user_id = ${userId}
+      AND account_id = ${accountId}
+    RETURNING id
+  `;
+  return rows.length > 0;
 }
 
 export async function deleteFollowerAccount(id: string): Promise<boolean> {

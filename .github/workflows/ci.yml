@@ -1,0 +1,56 @@
+name: Forex Pulse CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "fix/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/forexpulse
+      DERIV_TOKEN_SECRET: ci-only-secret-value-with-at-least-32-characters
+      DERIV_APP_ID: ci-deriv-app-id
+      NEXT_PUBLIC_DERIV_APP_ID: ci-deriv-app-id
+      NEXT_PUBLIC_APP_URL: https://example.invalid
+      NEXT_PUBLIC_DERIV_REDIRECT_URI: https://example.invalid/api/deriv/callback
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Upgrade to supported, security-patched framework dependencies
+        run: npm install --save-exact next@16.5.3 react@19.2.3 react-dom@19.2.3 @types/react@19 @types/react-dom@19
+      - name: Apply compatible transitive dependency security fixes
+        run: npm audit fix
+      - name: Commit patched dependency lockfile
+        run: |
+          if ! git diff --quiet -- package.json package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json
+            git commit -m "Upgrade Next.js and React security baseline [skip ci]"
+            git fetch origin "${TARGET_BRANCH}"
+            git rebase "origin/${TARGET_BRANCH}"
+            git push origin "HEAD:refs/heads/${TARGET_BRANCH}"
+          fi
+      - name: Live Deriv contract catalogue integration test
+        run: npm run test:deriv-catalogue
+      - name: Dependency audit
+        run: npm audit --audit-level=high
+      - name: TypeScript check
+        run: npm run typecheck
+      - name: Production build
+        run: npm run build

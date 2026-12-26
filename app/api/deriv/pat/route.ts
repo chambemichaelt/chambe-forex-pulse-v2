@@ -9,7 +9,7 @@ import {
 import {
   readRegistrationState,
 } from '@/lib/registration';
-import { getPatAccountInfo } from '@/lib/deriv/pat';
+import { getPatAccountsInfo } from '@/lib/deriv/pat';
 
 export async function POST(request: Request) {
   try {
@@ -56,23 +56,29 @@ export async function POST(request: Request) {
       );
     }
 
-    const account = await getPatAccountInfo(pat);
+    const accounts = await getPatAccountsInfo(pat);
+    const account = accounts.find((item) => item.status === 'active') || accounts[0];
 
     await activateForexPulseUser(
       user.id,
       user.role
     );
 
-    await registerFollowerAccount({
-      userId: user.id,
-      email: user.email,
-      loginId: account.loginId,
-      accountId: account.accountId,
-      accessToken: pat,
-      scopes: ['trade'],
-      role: user.role,
-      connectionType: 'pat',
-    });
+    const connectableAccounts = accounts.filter((item) => item.status === 'active');
+    const accountsToRegister = connectableAccounts.length > 0 ? connectableAccounts : [account];
+
+    for (const linkedAccount of accountsToRegister) {
+      await registerFollowerAccount({
+        userId: user.id,
+        email: user.email,
+        loginId: linkedAccount.loginId,
+        accountId: linkedAccount.accountId,
+        accessToken: pat,
+        scopes: ['trade'],
+        role: user.role,
+        connectionType: 'pat',
+      });
+    }
 
     const sessionId = await createSession({
       role: user.role,

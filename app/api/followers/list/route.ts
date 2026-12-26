@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getSession } from '@/lib/session';
-import { getFollowerAccounts } from '@/lib/db';
+import { getBroadcasterFollowers } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +35,9 @@ export async function GET() {
       );
     }
 
-    const followers = await getFollowerAccounts();
+    // Show customer profiles linked to this broadcaster, not every Deriv account
+    // in the database. The owner's own accounts remain under My Deriv accounts.
+    const followers = await getBroadcasterFollowers(session.user.id);
 
     const safeFollowers = followers.map((follower) => ({
       id: follower.id,

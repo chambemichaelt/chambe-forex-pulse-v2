@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createSession } from '@/lib/session';
-import { getDerivAccountInfo } from '@/lib/deriv/account';
+import { getDerivAccountsInfo } from '@/lib/deriv/account';
 import {
   activateForexPulseUser,
+  ensureOwnerUser,
   getForexPulseUser,
   getFollowerAccountByAccountId,
   registerFollowerAccount,
@@ -14,11 +15,11 @@ import {
 } from '@/lib/registration';
 
 const CLIENT_ID =
-  process.env.NEXT_PUBLIC_DERIV_APP_ID || '34y4evMto90zbbhkjKj2Rz';
+  process.env.DERIV_APP_ID || process.env.NEXT_PUBLIC_DERIV_APP_ID || '34yYmvMto90OabbxhKj2Rz';
 
 const APP_URL =
   process.env.NEXT_PUBLIC_APP_URL ||
-  'https://chambe-forex-pulse-v2.vercel.app';
+  'https://chambe-forex-pulse-v2-dsk7.vercel.app';
 
 const REDIRECT_URI =
   process.env.NEXT_PUBLIC_DERIV_REDIRECT_URI ||
@@ -115,15 +116,17 @@ export async function GET(request: Request) {
      * OAuth is successfully completed.
      * Retrieve the real Deriv account information.
      */
-    const account = await getDerivAccountInfo(accessToken);
+    const accounts = await getDerivAccountsInfo(accessToken);
+    const ownerAccountId = process.env.OWNER_DERIV_ACCOUNT_ID?.trim();
+    const account =
+      accounts.find((item) => ownerAccountId && item.accountId === ownerAccountId) ||
+      accounts.find((item) => item.status === 'active') ||
+      accounts[0];
 
     /*
      * Owner is always determined independently from self-service
      * registration. A normal registration can never create an Owner.
      */
-    const ownerAccountId =
-      process.env.OWNER_DERIV_ACCOUNT_ID?.trim();
-
     const isOwner =
       Boolean(ownerAccountId) &&
       account.accountId === ownerAccountId;
@@ -178,23 +181,25 @@ export async function GET(request: Request) {
       const existingOwnerAccount =
         await getFollowerAccountByAccountId(account.accountId);
 
-      if (!existingOwnerAccount) {
-        return NextResponse.redirect(
-          `${APP_URL}?error=owner_profile_missing`
-        );
+      const existingOwnerUser = existingOwnerAccount
+        ? await getForexPulseUser(existingOwnerAccount.userId)
+        : null;
+
+      if (existingOwnerUser?.role === 'owner') {
+        registeredUserId = existingOwnerUser.id;
+      } else {
+        // Deriv OAuth and the Options accounts endpoint do not expose an email address.
+        // The configured Deriv account ID is the verified owner identity, so use a
+        // reserved .invalid internal address when no contact email is configured.
+        const ownerEmail =
+          (existingOwnerUser?.email || process.env.OWNER_EMAIL)?.trim().toLowerCase() ||
+          `owner+${account.accountId.toLowerCase()}@forexpulse.invalid`;
+        const ownerUser = await ensureOwnerUser({
+          email: ownerEmail,
+          name: existingOwnerUser?.name || process.env.OWNER_NAME?.trim() || 'Forex Pulse Owner',
+        });
+        registeredUserId = ownerUser.id;
       }
-
-      const ownerUser = await getForexPulseUser(
-        existingOwnerAccount.userId
-      );
-
-      if (!ownerUser || ownerUser.role !== 'owner') {
-        return NextResponse.redirect(
-          `${APP_URL}?error=owner_profile_missing`
-        );
-      }
-
-      registeredUserId = ownerUser.id;
       role = 'owner';
     }
 
@@ -206,6 +211,13 @@ export async function GET(request: Request) {
       return NextResponse.redirect(
         `${APP_URL}?error=registration_required`
       );
+    }
+
+    const linkedUser = await getForexPulseUser(registeredUserId);
+    const accountEmail = account.email || linkedUser?.email;
+
+    if (!accountEmail) {
+      throw new Error('The connected Deriv account could not be linked to a Forex Pulse email.');
     }
 
     /*
@@ -220,27 +232,31 @@ export async function GET(request: Request) {
      * The access token is encrypted before storage and is never
      * returned to the browser.
      */
-    await registerFollowerAccount({
-      userId: registeredUserId,
-      email: account.email,
-      loginId: account.loginId,
-      accountId: account.accountId,
-      accessToken,
-      refreshToken: tokenData.refresh_token,
-      scopes: ['trade', 'application_read'],
-      role,
-    });
+    const grantedScopes = (process.env.NEXT_PUBLIC_DERIV_OAUTH_SCOPES || 'trade').split(/\s+/).filter(Boolean);
+    const connectableAccounts = accounts.filter((item) => item.status === 'active');
+    const accountsToRegister = connectableAccounts.length > 0 ? connectableAccounts : [account];
+
+    for (const linkedAccount of accountsToRegister) {
+      await registerFollowerAccount({
+        userId: registeredUserId,
+        email: accountEmail,
+        loginId: linkedAccount.loginId,
+        accountId: linkedAccount.accountId,
+        accessToken,
+        scopes: grantedScopes,
+        role,
+      });
+    }
 
     const sessionId = await createSession({
       role,
       id: registeredUserId,
-      email: account.email,
+      email: accountEmail,
       balance: account.balance,
       currency: account.currency,
       accountId: account.accountId,
       token: accessToken,
       loginId: account.loginId,
-      refreshToken: tokenData.refresh_token,
     });
 
     const response = NextResponse.redirect(APP_URL);

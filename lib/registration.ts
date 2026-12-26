@@ -5,10 +5,11 @@ export type RegistrationRole = 'broadcaster' | 'follower';
 const REGISTRATION_STATE_TTL = 10 * 60 * 1000;
 
 function getSecret(): string {
-  return (
-    process.env.DERIV_TOKEN_SECRET ||
-    'forex-pulse-dev-registration-secret'
-  );
+  const secret = process.env.DERIV_TOKEN_SECRET?.trim();
+  if (!secret || secret.length < 32) {
+    throw new Error('DERIV_TOKEN_SECRET must be configured with at least 32 characters.');
+  }
+  return secret;
 }
 
 function sign(value: string): string {

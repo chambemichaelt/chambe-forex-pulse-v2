@@ -1,108 +1,56 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { tradeStore, type TradeRecord } from '@/lib/mock-store';
 import { getSession } from '@/lib/session';
+import { getTrades } from '@/lib/db';
 
-async function getAuthenticatedSession() {
+export const dynamic = 'force-dynamic';
+
+async function getAuthenticatedUser() {
   const cookieStore = await cookies();
   const sessionId = cookieStore.get('session_id')?.value;
-
-  if (!sessionId) {
-    return null;
-  }
-
+  if (!sessionId) return null;
   const session = await getSession(sessionId);
-
-  if (!session || !session.user) {
-    return null;
-  }
-
-  return session;
+  return session?.user || null;
 }
 
 export async function GET() {
-  const session = await getAuthenticatedSession();
-
-  if (!session) {
-    return NextResponse.json(
-      { error: 'Not authenticated' },
-      { status: 401 }
-    );
-  }
-
-  return NextResponse.json({
-    ok: true,
-    timestamp: new Date().toISOString(),
-    trades: tradeStore,
-  });
-}
-
-export async function POST(req: Request) {
-  const session = await getAuthenticatedSession();
-
-  if (!session) {
-    return NextResponse.json(
-      { error: 'Not authenticated' },
-      { status: 401 }
-    );
-  }
-
-  const user = session.user;
-
-  if (!user) {
-    return NextResponse.json(
-      { error: 'Not authenticated' },
-      { status: 401 }
-    );
-  }
-
-  const role = user.role;
-
-  if (role !== 'owner' && role !== 'broadcaster') {
-    return NextResponse.json(
-      { error: 'Broadcast permission required' },
-      { status: 403 }
-    );
-  }
-
   try {
-    const body = await req.json();
+    const user = await getAuthenticatedUser();
+    if (!user) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
 
-    const amount = Number(body.amount ?? 100);
-
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return NextResponse.json(
-        { error: 'Trade amount must be greater than zero' },
-        { status: 400 }
-      );
-    }
-
-    const direction =
-      body.direction === 'PUT' ? 'PUT' : 'CALL';
-
-    const trade: TradeRecord = {
-      id: `trade_${Date.now()}`,
-      symbol: body.symbol ?? 'EURUSD',
-      direction,
-      amount,
-      price: Number(body.price ?? 1.09),
-      commission: 0,
-      status: 'open',
-      createdAt: new Date().toISOString(),
-      broadcaster: user.accountId,
-      followerCount: 0,
-    };
-
-    tradeStore.unshift(trade);
+    const allTrades = await getTrades();
+    const trades = user.role === 'owner'
+      ? allTrades
+      : user.role === 'broadcaster'
+        ? allTrades.filter((trade) => trade.broadcaster === user.email)
+        : allTrades.filter((trade) => trade.followerId === user.id);
 
     return NextResponse.json({
       ok: true,
-      trade,
+      timestamp: new Date().toISOString(),
+      trades,
     });
-  } catch {
+  } catch (error) {
+    console.error('Failed to list trades:', error);
     return NextResponse.json(
-      { error: 'Invalid trade request' },
-      { status: 400 }
+      { error: error instanceof Error ? error.message : 'Unable to retrieve trades' },
+      { status: 500 }
     );
   }
+}
+
+/**
+ * Mock trade creation is retired. Only the verified Deriv execution service
+ * may create trade records after real execution has passed acceptance tests.
+ */
+export async function POST() {
+  return NextResponse.json(
+    {
+      ok: false,
+      liveExecution: false,
+      code: 'TRADE_CREATION_DISABLED',
+      error: 'Trade creation is disabled while the verified multi-account execution engine is being completed. No trade was sent or recorded.',
+    },
+    { status: 423 }
+  );
 }
