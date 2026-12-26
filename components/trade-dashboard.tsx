@@ -791,7 +791,17 @@ export function TradeDashboard() {
                                 const firstChoice = family.choices[0];
                                 const selected = contractCatalog.find((item) => item.contractType === firstChoice.contractType);
                                 const minimum = parseDerivDuration(selected?.minDuration || undefined);
-                                setForm((current) => ({ ...current, contractType: firstChoice.contractType, ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}), barrier: '', barrier2: '', takeProfit: '', stopLoss: '', cancellation: '' }));
+                                setForm((current) => ({
+                                  ...current,
+                                  contractType: firstChoice.contractType,
+                                  ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}),
+                                  barrier: selected?.barrier || selected?.highBarrier || '',
+                                  barrier2: selected?.lowBarrier || '',
+                                  ...(Number(selected?.multiplierRange?.[0]) > 0 ? { multiplier: Number(selected?.multiplierRange?.[0]) } : {}),
+                                  ...(Number(selected?.growthRateRange?.[0]) > 0 ? { growthRate: Number(selected?.growthRateRange?.[0]) } : {}),
+                                  ...(Number(selected?.displayNumberOfContracts ?? selected?.payoutChoices?.[0]) > 0 ? { payoutPerPoint: Number(selected?.displayNumberOfContracts ?? selected?.payoutChoices?.[0]) } : {}),
+                                  takeProfit: '', stopLoss: '', cancellation: ''
+                                }));
                                 setContractPickerOpen(false);
                               }}>
                                 <strong>{family.label}</strong>
@@ -843,7 +853,7 @@ export function TradeDashboard() {
                       <label className="dtrader-field"><span>Growth rate</span>{(selectedContract?.growthRateRange?.length ?? 0) > 0 ? <select value={form.growthRate} onChange={(event) => setForm((current) => ({ ...current, growthRate: Number(event.target.value) }))}>{selectedContract?.growthRateRange?.map((value) => <option key={String(value)} value={Number(value)}>{(Number(value) * 100).toFixed(0)}%</option>)}</select> : <div className="feed-meta">Deriv did not return growth-rate choices for this market.</div>}</label>
                     ) : null}
 
-                    {contractNeedsBarrier(selectedContract) ? (
+                    {(contractNeedsBarrier(selectedContract) || ['DIGITMATCH','DIGITDIFF','DIGITOVER','DIGITUNDER'].includes(form.contractType) || ['VANILLALONGCALL','VANILLALONGPUT'].includes(form.contractType)) && !['TURBOSLONG','TURBOSSHORT'].includes(form.contractType) ? (
                       <>
                         <label className="dtrader-field"><span>{['DIGITMATCH','DIGITDIFF','DIGITOVER','DIGITUNDER'].includes(form.contractType) ? 'Last digit prediction' : ['VANILLALONGCALL','VANILLALONGPUT'].includes(form.contractType) ? 'Strike' : 'Barrier'}</span>
                           {['DIGITMATCH','DIGITDIFF','DIGITOVER','DIGITUNDER'].includes(form.contractType) && (selectedContract?.lastDigitRange?.length ?? 0) > 0
@@ -872,7 +882,10 @@ export function TradeDashboard() {
                     </div>
                   ) : null}
 
-                  {activeContractFamily.choices.length > 1 ? <div className="dtrader-direction-buttons">{activeContractFamily.choices.map((choice) => <button type="button" key={choice.contractType} className={form.contractType === choice.contractType ? (choice.label.toLowerCase().includes('down') || choice.label.toLowerCase().includes('fall') || choice.label.toLowerCase().includes('lower') || choice.label.toLowerCase().includes('no touch') || choice.label.toLowerCase().includes('outside') || choice.label.toLowerCase().includes('under') || choice.label.toLowerCase().includes('differs') || choice.label.toLowerCase().includes('odd') || choice.label.toLowerCase().includes('put') ? 'dtrader-buy-down active' : 'dtrader-buy-up active') : 'dtrader-direction-choice'} onClick={() => setForm((current) => ({ ...current, contractType: choice.contractType }))}>{choice.label}</button>)}</div> : null}
+                  {activeContractFamily.choices.length > 1 ? <div className="dtrader-direction-buttons">{activeContractFamily.choices.map((choice) => <button type="button" key={choice.contractType} className={form.contractType === choice.contractType ? (choice.label.toLowerCase().includes('down') || choice.label.toLowerCase().includes('fall') || choice.label.toLowerCase().includes('lower') || choice.label.toLowerCase().includes('no touch') || choice.label.toLowerCase().includes('outside') || choice.label.toLowerCase().includes('under') || choice.label.toLowerCase().includes('differs') || choice.label.toLowerCase().includes('odd') || choice.label.toLowerCase().includes('put') ? 'dtrader-buy-down active' : 'dtrader-buy-up active') : 'dtrader-direction-choice'} onClick={() => {
+                        const selected = contractCatalog.find((item) => item.contractType === choice.contractType);
+                        setForm((current) => ({ ...current, contractType: choice.contractType, barrier: selected?.barrier || selected?.highBarrier || current.barrier, barrier2: selected?.lowBarrier || current.barrier2 }));
+                      }}>{choice.label}</button>)}</div> : null}
                 </div>
 
                 <div className="glass-card panel" style={{ marginTop: 12 }}>
