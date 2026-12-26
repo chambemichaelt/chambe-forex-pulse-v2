@@ -320,6 +320,7 @@ export function TradeDashboard() {
           const multiplierDefault = Number(selected?.multiplierRange?.[0]);
           const growthDefault = Number(selected?.growthRateRange?.[0]);
           const payoutDefault = Number(selected?.displayNumberOfContracts ?? selected?.payoutChoices?.[0]);
+          const stakeDefault = Number(selected?.defaultStake);
           return {
             ...current,
             contractType: selected?.contractType || 'CALL',
@@ -327,6 +328,7 @@ export function TradeDashboard() {
             ...(Number.isFinite(multiplierDefault) && multiplierDefault > 0 ? { multiplier: multiplierDefault } : {}),
             ...(Number.isFinite(growthDefault) && growthDefault > 0 ? { growthRate: growthDefault } : {}),
             ...(Number.isFinite(payoutDefault) && payoutDefault > 0 ? { payoutPerPoint: payoutDefault } : {}),
+            ...(Number.isFinite(stakeDefault) && stakeDefault > 0 ? { amount: Math.min(1, Math.max(0.35, stakeDefault)) } : {}),
             barrier: selected?.barrier || selected?.highBarrier || '',
             barrier2: selected?.lowBarrier || '',
           };
