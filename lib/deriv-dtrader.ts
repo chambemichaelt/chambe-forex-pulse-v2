@@ -156,7 +156,8 @@ export function getDTraderDurationPresets(
   const sm = (submarket || '').toLowerCase();
   let marketCategory = 'forex';
   if (m === 'synthetic_index' || m === 'synthetic_indices') {
-    if (['random_daily','daily_reset_indices','step_index','step_indices','jump_index','jump_indices','crash_index','crash_boom','range_break'].includes(sm)) marketCategory = 'daily_reset_indices';
+    if (['random_index', 'random_indices'].includes(sm)) marketCategory = 'volatility_indices';
+    else if (['random_daily','daily_reset_indices','step_index','step_indices','jump_index','jump_indices','crash_index','crash_boom','range_break'].includes(sm)) marketCategory = 'daily_reset_indices';
     else if (['commodity_basket','forex_basket','basket_forex','basket_commodities'].includes(sm)) marketCategory = 'forex_baskets';
     else marketCategory = 'volatility_indices';
   } else if (m === 'forex') {
@@ -178,39 +179,39 @@ export function getDTraderDurationPresets(
     ['VANILLALONGCALL','VANILLALONGPUT'].includes(contractType) ? 'vanillas' :
     ['TURBOSLONG','TURBOSSHORT'].includes(contractType) ? 'turbos' : '';
 
-  const volatility = {
-    t: [1,2,3,4,5,6,8,10], s: [15,20,25,30,40,45,50,55],
-    m: [2,3,5,10,15,20,30,45], h: [1,2,3,4,6,8,12,24], d: [1,2,3,5,7,14,21,30],
-  };
-  const daily = {
-    t: [1,2,3,4,5,6,8,10], s: [15,20,25,30,40,45,50,55],
-    m: [2,3,5,10,15,20,30,45], h: [1,2,3,4,6,8,12,24], d: [1,2,3,5,7,14,21,30],
-  };
-  const forex = {
-    t: [], s: [], m: [15,20,25,30,40,45,50,55], h: [1,2,3,4,6,8,12,24], d: [1,2,3,5,7,14,21,30],
-  };
-  if (key === 'rise_fall') return (marketCategory === 'volatility_indices' ? volatility : marketCategory === 'daily_reset_indices' ? daily : forex)[unit];
-  if (key === 'higher_lower') {
-    const config = marketCategory === 'volatility_indices' ? volatility : marketCategory === 'daily_reset_indices' ? daily : marketCategory === 'stock_indices'
-      ? { t: [], s: [], m: [], h: [], d: [7,10,14,21,30,45,60,90] }
-      : { t: [], s: [], m: [], h: [], d: [1,2,3,5,7,14,21,30] };
+  const vol = { t: [1,2,3,4,5,6,8,10], s: [15,20,25,30,40,45,50,55], m: [2,3,5,10,15,20,30,45], h: [1,2,3,4,6,8,12,24], d: [1,2,3,5,7,14,21,30] };
+  const daily = { t: [1,2,3,4,5,6,8,10], s: [15,20,25,30,40,45,50,55], m: [2,3,5,10,15,20,30,45], h: [1,2,3,4,6,8,12,24], d: [1,2,3,5,7,14,21,30] };
+  const forex = { t: [], s: [], m: [15,20,25,30,40,45,50,55], h: [1,2,3,4,6,8,12,24], d: [1,2,3,5,7,14,21,30] };
+  const forexBaskets = { t: [], s: [], m: [15,20,25,30,40,45,50,55], h: [1,2,3,4,6,8,9,10], d: [] };
+  const stock = { t: [], s: [], m: [15,20,25,30,40,45,50,55], h: [1], d: [1,2,3,5,7,14,21,30] };
+  const goldSilver = { t: [], s: [], m: [5,10,15,20,25,30,45,55], h: [1,2,3,4,6,8,12,24], d: [1,2,3,5,7,14,21,30] };
+  const palladiumPlatinum = { t: [], s: [], m: [], h: [], d: [1,2,3,5,7,14,21,30] };
+  const forexMetals = { t: [], s: [], m: [], h: [], d: [1,2,3,5,7,14,21,30] };
+
+  if (key === 'rise_fall') {
+    const config = marketCategory === 'volatility_indices' ? vol
+      : marketCategory === 'daily_reset_indices' ? daily
+      : marketCategory === 'forex_baskets' ? forexBaskets
+      : marketCategory === 'stock_indices' ? stock
+      : marketCategory === 'gold_silver' ? goldSilver
+      : marketCategory === 'palladium_platinum' ? palladiumPlatinum : forex;
     return config[unit];
+  }
+  if (key === 'higher_lower') {
+    if (marketCategory === 'volatility_indices') return vol[unit];
+    if (marketCategory === 'daily_reset_indices') return unit === 'd' ? [] : daily[unit];
+    if (marketCategory === 'stock_indices') return unit === 'd' ? [7,10,14,21,30,45,60,90] : [];
+    return forexMetals[unit];
   }
   if (key === 'touch_no_touch') {
-    const config = marketCategory === 'daily_reset_indices'
-      ? { t: [], s: [], m: [15,20,25,30,35,45,50,55], h: [1,2,3,4,6,8,12,24], d: [] }
-      : marketCategory === 'volatility_indices'
-        ? { t: [5,6,7,8,9,10], s: [], m: [15,20,25,30,35,45,50,55], h: [1,2,3,4,6,8,12,24], d: [1,2,3,5,7,14,21,30] }
-        : { t: [], s: [], m: [], h: [], d: [1,2,3,5,7,14,21,30] };
-    return config[unit];
+    if (marketCategory === 'daily_reset_indices') return ({ t: [], s: [], m: [15,20,25,30,35,45,50,55], h: [1,2,3,4,6,8,12,24], d: [] }[unit]);
+    if (marketCategory === 'volatility_indices') return ({ t: [5,6,7,8,9,10], s: [], m: [15,20,25,30,35,45,50,55], h: [1,2,3,4,6,8,12,24], d: [1,2,3,5,7,14,21,30] }[unit]);
+    if (marketCategory === 'stock_indices') return unit === 'd' ? [7,10,14,21,30,45,60,90] : [];
+    return forexMetals[unit];
   }
   if (key?.startsWith('digits_')) return marketCategory === 'volatility_indices' ? ({ t: [1,2,3,5,7,10], s: [], m: [], h: [], d: [] }[unit]) : [];
-  if (key === 'vanillas') return marketCategory === 'volatility_indices'
-    ? ({ t: [], s: [], m: [5,10,15,20,30,45,50,55], h: [2,4,6,8,12,16,20,24], d: [1,2,3,5,7,10,14,30] }[unit])
-    : [];
-  if (key === 'turbos') return marketCategory === 'volatility_indices'
-    ? ({ t: [5,6,7,8,9,10], s: [15,20,25,30,40,45,50,55], m: [5,10,15,20,30,45,50,55], h: [1,2,3,4,6,8,12,24], d: [1,2,3,5,7,14,21,30] }[unit])
-    : [];
+  if (key === 'vanillas') return marketCategory === 'volatility_indices' ? ({ t: [], s: [], m: [5,10,15,20,30,45,50,55], h: [2,4,6,8,12,16,20,24], d: [1,2,3,5,7,10,14,30] }[unit]) : [];
+  if (key === 'turbos') return marketCategory === 'volatility_indices' ? ({ t: [5,6,7,8,9,10], s: [15,20,25,30,40,45,50,55], m: [5,10,15,20,30,45,50,55], h: [1,2,3,4,6,8,12,24], d: [1,2,3,5,7,14,21,30] }[unit]) : [];
   return [];
 }
 
