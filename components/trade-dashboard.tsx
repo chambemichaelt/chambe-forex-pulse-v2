@@ -260,8 +260,8 @@ export function TradeDashboard() {
     return !['Multipliers', 'Accumulators'].includes(family.group);
   });
   const groupedContracts = DTRADER_GROUP_ORDER.map((group) => ({ group, families: filteredContractFamilies.filter((family) => family.group === group) })).filter((group) => group.families.length > 0);
-  const minContractDuration = parseDerivDuration(selectedContract?.minDuration);
-  const maxContractDuration = parseDerivDuration(selectedContract?.maxDuration);
+  const minContractDuration = parseDerivDuration(selectedContract?.minDuration ?? undefined);
+  const maxContractDuration = parseDerivDuration(selectedContract?.maxDuration ?? undefined);
   const sameDurationUnit = Boolean(minContractDuration && maxContractDuration && minContractDuration.unit === maxContractDuration.unit);
   const durationUnitOrder: DerivDurationUnit[] = ['t', 's', 'm', 'h', 'd'];
   const durationUnits: DerivDurationUnit[] = sameDurationUnit && minContractDuration
