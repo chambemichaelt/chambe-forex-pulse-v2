@@ -88,6 +88,8 @@ const defaultForm = {
   amount: 1,
   duration: 5,
   durationUnit: 'm' as 's' | 'm' | 'h' | 'd' | 't',
+  expiryDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+  expiryTime: '23:59',
   multiplier: 100,
   growthRate: 0.03,
   barrier: '',
@@ -280,6 +282,10 @@ export function TradeDashboard() {
   const stakeMin = Math.max(0.35, Number(selectedContract?.minStake ?? 0.35));
   const stakeMax = Math.min(1, Number(selectedContract?.maxStake ?? 1));
   const stakePresetValues = getDTraderStakePresets(form.contractType).filter((value) => value >= stakeMin && value <= stakeMax);
+  const expiryMinDays = minContractDuration?.unit === 'd' ? minContractDuration.quantity : 1;
+  const expiryMaxDays = maxContractDuration?.unit === 'd' ? maxContractDuration.quantity : 365;
+  const expiryMinDate = new Date(Date.now() + expiryMinDays * 86400000).toISOString().slice(0, 10);
+  const expiryMaxDate = new Date(Date.now() + expiryMaxDays * 86400000).toISOString().slice(0, 10);
 
   useEffect(() => {
     try {
@@ -351,6 +357,7 @@ export function TradeDashboard() {
             ...(Number.isFinite(stakeDefault) && stakeDefault > 0 ? { amount: Math.min(1, Math.max(0.35, stakeDefault)) } : {}),
             barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[Math.floor(selected.barrierChoices.length / 2)] : selected?.barrier || selected?.highBarrier) ?? ''),
             barrier2: selected?.contractType === 'ACCU' ? '' : String(selected?.lowBarrier ?? ''),
+            ...(selected?.expiryType === 'endtime' ? { expiryDate: new Date(Date.now() + (minimum?.unit === 'd' ? minimum.quantity : 1) * 86400000).toISOString().slice(0, 10), expiryTime: '23:59' } : {}),
           };
         });
       })
@@ -378,6 +385,7 @@ export function TradeDashboard() {
           ? 'CALLE'
           : form.allowEquals && form.contractType === 'PUT' ? 'PUTE' : form.contractType;
         const parameters: Record<string, unknown> = {};
+        const dateExpiry = selectedContract?.expiryType === 'endtime' ? Math.floor(new Date(`${form.expiryDate}T${form.expiryTime}:00Z`).getTime() / 1000) : undefined;
         if (form.barrier.trim()) parameters.barrier = form.barrier.trim();
         if (form.barrier2.trim()) parameters.barrier2 = form.barrier2.trim();
         if (['MULTUP','MULTDOWN'].includes(form.contractType)) {
@@ -402,6 +410,7 @@ export function TradeDashboard() {
             contractType,
             amount: form.amount,
             ...(contractNeedsDuration(selectedContract) ? { duration: form.duration, durationUnit: form.durationUnit } : {}),
+            ...(dateExpiry ? { dateExpiry } : {}),
             currency: currentUser?.currency || 'USD',
             parameters,
           }),
@@ -436,7 +445,7 @@ export function TradeDashboard() {
       }
     }, 450);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [loggedIn, form.symbol, form.contractType, form.allowEquals, form.amount, form.duration, form.durationUnit, form.multiplier, form.growthRate, form.barrier, form.barrier2, form.cancellation, form.takeProfit, form.stopLoss, form.selectedTick, form.payoutPerPoint, currentUser?.currency, currentUser?.accountId, contractCatalog.length]);
+  }, [loggedIn, form.symbol, form.contractType, form.allowEquals, form.amount, form.duration, form.durationUnit, form.multiplier, form.growthRate, form.barrier, form.barrier2, form.cancellation, form.takeProfit, form.stopLoss, form.selectedTick, form.payoutPerPoint, form.expiryDate, form.expiryTime, currentUser?.currency, currentUser?.accountId, contractCatalog.length]);
 
   useEffect(() => {
     if (!loggedIn) {
@@ -597,6 +606,7 @@ export function TradeDashboard() {
           stake: form.amount,
           contractParameters: {
             ...(contractNeedsDuration(selectedContract) ? { duration: form.duration, duration_unit: form.durationUnit } : {}),
+            ...(selectedContract?.expiryType === 'endtime' ? { date_expiry: Math.floor(new Date(`${form.expiryDate}T${form.expiryTime}:00Z`).getTime() / 1000) } : {}),
             ...(form.barrier.trim() ? { barrier: form.barrier.trim() } : {}),
             ...(form.barrier2.trim() ? { barrier2: form.barrier2.trim() } : {}),
             ...(form.contractType === 'MULTUP' || form.contractType === 'MULTDOWN'
@@ -842,6 +852,7 @@ export function TradeDashboard() {
                                   ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}),
                                   barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[Math.floor(selected.barrierChoices.length / 2)] : selected?.barrier || selected?.highBarrier) ?? ''),
                                   barrier2: selected?.contractType === 'ACCU' ? '' : String(selected?.lowBarrier ?? ''),
+                                  ...(selected?.expiryType === 'endtime' ? { expiryDate: new Date(Date.now() + (minimum?.unit === 'd' ? minimum.quantity : 1) * 86400000).toISOString().slice(0, 10), expiryTime: '23:59' } : {}),
                                   allowEquals: firstChoice.contractType === 'CALLE' || firstChoice.contractType === 'PUTE',
                                   ...(Number(selected?.multiplierRange?.[0]) > 0 ? { multiplier: Number(selected?.multiplierRange?.[0]) } : {}),
                                   ...(Number(selected?.growthRateRange?.[0]) > 0 ? { growthRate: Number(selected?.growthRateRange?.[0]) } : {}),
@@ -890,6 +901,7 @@ export function TradeDashboard() {
                         {durationPresetValues.length > 0 ? <div className="dtrader-duration-presets">{durationPresetValues.map((value) => <button type="button" key={value} className={form.duration === value ? 'active' : ''} onClick={() => setForm((current) => ({ ...current, duration: value }))}>{value}</button>)}</div> : null}
                       </div>
                     ) : null}
+                    {selectedContract?.expiryType === 'endtime' ? <div className="dtrader-field dtrader-expiry-field"><span>Expiry (GMT)</span><div className="dtrader-duration-row"><input aria-label="Expiry date" type="date" min={expiryMinDate} max={expiryMaxDate} value={form.expiryDate} onChange={(event) => setForm((current) => ({ ...current, expiryDate: event.target.value }))} /><input aria-label="Expiry time GMT" type="time" value={form.expiryTime} onChange={(event) => setForm((current) => ({ ...current, expiryTime: event.target.value }))} /></div><small className="dtrader-field-hint">Choose an expiry within Deriv's date range. Time is GMT.</small></div> : null}
 
                     {['MULTUP', 'MULTDOWN'].includes(form.contractType) ? (
                       <>
