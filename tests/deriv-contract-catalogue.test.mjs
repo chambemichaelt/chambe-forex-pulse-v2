@@ -73,6 +73,12 @@ for (let index = 0; index < selected.length; index += 1) {
   audits.push({ ...target, availableContractCount: catalogue.available.length, contractParameters: audit });
 }
 
+const multipliers = audits.map((item) => ({ label: item.label, range: item.contractParameters.MULTUP?.multiplierRange ?? null }));
+assert.ok(multipliers.every((item) => Array.isArray(item.range) && item.range.length > 0), 'Each sample symbol must expose its own Deriv multiplier range.');
+assert.notDeepEqual(multipliers[0].range, multipliers[1].range, 'Crash 500 and Crash 1000 multiplier ranges must be independently retrieved and may differ.');
+assert.notDeepEqual(multipliers[0].range, multipliers[2].range, 'Crash 500 and Volatility 75 multiplier ranges must be independently retrieved and may differ.');
+assert.notDeepEqual(multipliers[1].range, multipliers[2].range, 'Crash 1000 and Volatility 75 multiplier ranges must be independently retrieved and may differ.');
+
 console.log(JSON.stringify({
   ok: true,
   activeSymbolCount: activeSymbols.length,
