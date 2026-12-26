@@ -46,9 +46,26 @@ for (const contract of catalogue.available) {
 }
 
 const types = [...new Set(catalogue.available.map((item) => item.contract_type))].sort();
+const contractFieldAudit = ['MULTUP','ACCU','TURBOSLONG','DIGITMATCH','VANILLALONGCALL'].map((type) => {
+  const contract = catalogue.available.find((item) => item.contract_type === type);
+  if (!contract) return { type, available: false };
+  return {
+    type, available: true,
+    multiplierRange: contract.multiplier_range ?? null,
+    growthRateRange: contract.growth_rate_range ?? null,
+    cancellationRange: contract.cancellation_range ?? null,
+    payoutChoices: contract.payout_choices ?? null,
+    lastDigitRange: contract.last_digit_range ?? null,
+    barrierChoices: contract.barrier_choices ?? null,
+    minDuration: contract.min_contract_duration ?? null,
+    maxDuration: contract.max_contract_duration ?? null,
+    barriers: contract.barriers ?? null,
+  };
+});
 console.log(JSON.stringify({
   ok: true,
   symbol,
   availableContractCount: catalogue.available.length,
   contractTypes: types,
+  contractFieldAudit,
 }, null, 2));
