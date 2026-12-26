@@ -96,6 +96,7 @@ const defaultForm = {
   takeProfit: '',
   stopLoss: '',
   selectedTick: 1,
+  payoutPerPoint: 1,
 };
 
 type DerivDurationUnit = 's' | 'm' | 'h' | 'd' | 't';
@@ -123,7 +124,7 @@ export function TradeDashboard() {
   const [marketPickerOpen, setMarketPickerOpen] = useState(false);
   const [marketSearch, setMarketSearch] = useState('');
   const [contractPickerOpen, setContractPickerOpen] = useState(false);
-  const [contractCatalog, setContractCatalog] = useState<Array<{ contractType: string; category?: string; market?: string; submarket?: string; expiryType?: string; minDuration?: string | null; maxDuration?: string | null; barriers?: number | null }>>([]);
+  const [contractCatalog, setContractCatalog] = useState<Array<{ contractType: string; category?: string; market?: string; submarket?: string; expiryType?: string; minDuration?: string | null; maxDuration?: string | null; barriers?: number | null; barrier?: string | null; highBarrier?: string | null; lowBarrier?: string | null; barrierChoices?: Array<string | number>; availableBarriers?: Array<string | number>; lastDigitRange?: Array<string | number>; multiplierRange?: Array<string | number>; growthRateRange?: Array<string | number>; growthRateBarrierOffsets?: number[]; cancellationRange?: string[]; payoutChoices?: Array<string | number>; displayNumberOfContracts?: number | null; minStake?: number | null; maxStake?: number | null; defaultStake?: number | null; payoutLimit?: number | null }>>([]);
   const [activeSymbols, setActiveSymbols] = useState<Array<{ symbol: string; displayName: string; market?: string; subgroup?: string; submarket?: string; exchangeIsOpen?: boolean; isTradingSuspended?: boolean; tradeCount?: number }>>([]);
   const [symbolsLoading, setSymbolsLoading] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -324,6 +325,7 @@ export function TradeDashboard() {
         }
         if (form.contractType === 'ACCU') parameters.growth_rate = form.growthRate;
         if (['TICKHIGH','TICKLOW'].includes(form.contractType)) parameters.selected_tick = form.selectedTick;
+        if (['TURBOSLONG','TURBOSSHORT'].includes(form.contractType)) parameters.payout_per_point = form.payoutPerPoint;
         if (form.takeProfit || form.stopLoss) {
           parameters.limit_order = {
             ...(form.takeProfit ? { take_profit: Number(form.takeProfit) } : {}),
@@ -522,6 +524,7 @@ export function TradeDashboard() {
               ? { multiplier: form.multiplier }
               : {}),
             ...(form.contractType === 'ACCU' ? { growth_rate: form.growthRate } : {}),
+            ...(['TURBOSLONG','TURBOSSHORT'].includes(form.contractType) ? { payout_per_point: form.payoutPerPoint } : {}),
             ...(['TICKHIGH','TICKLOW'].includes(form.contractType) ? { selected_tick: form.selectedTick } : {}),
             ...(form.cancellation ? { cancellation: form.cancellation } : {}),
             ...(form.takeProfit || form.stopLoss
