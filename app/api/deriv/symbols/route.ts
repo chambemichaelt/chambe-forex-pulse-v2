@@ -45,13 +45,13 @@ export async function GET() {
         // Use the current Deriv API's canonical fields. The new API removed
         // legacy display-order and translated market-name fields.
         symbol: item.underlying_symbol,
-        displayName: item.underlying_symbol_name,
+        displayName: item.underlying_symbol_name ?? item.display_name ?? item.underlying_symbol,
         market: item.market,
         subgroup: item.subgroup,
         submarket: item.submarket,
         pipSize: item.pip_size,
-        exchangeIsOpen: item.exchange_is_open === 1,
-        isTradingSuspended: item.is_trading_suspended === 1,
+        exchangeIsOpen: item.exchange_is_open === 1 || item.exchange_is_open === true,
+        isTradingSuspended: item.is_trading_suspended === 1 || item.is_trading_suspended === true,
         tradeCount: item.trade_count,
       })).filter((item: any) => typeof item.symbol === 'string' && item.symbol.length > 0),
     }, {
