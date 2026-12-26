@@ -337,8 +337,7 @@ export function TradeDashboard() {
             symbol: form.symbol,
             contractType,
             amount: form.amount,
-            duration: form.duration,
-            durationUnit: form.durationUnit,
+            ...(contractNeedsDuration(selectedContract) ? { duration: form.duration, durationUnit: form.durationUnit } : {}),
             currency: currentUser?.currency || 'USD',
             parameters,
           }),
@@ -516,8 +515,7 @@ export function TradeDashboard() {
           contractType: form.allowEquals && form.contractType === 'CALL' ? 'CALLE' : form.allowEquals && form.contractType === 'PUT' ? 'PUTE' : form.contractType,
           stake: form.amount,
           contractParameters: {
-            duration: form.duration,
-            duration_unit: form.durationUnit,
+            ...(contractNeedsDuration(selectedContract) ? { duration: form.duration, duration_unit: form.durationUnit } : {}),
             ...(form.barrier.trim() ? { barrier: form.barrier.trim() } : {}),
             ...(form.barrier2.trim() ? { barrier2: form.barrier2.trim() } : {}),
             ...(form.contractType === 'MULTUP' || form.contractType === 'MULTDOWN'
