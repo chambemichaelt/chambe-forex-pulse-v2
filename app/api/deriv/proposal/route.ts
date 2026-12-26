@@ -80,7 +80,11 @@ export async function POST(request: Request) {
       longcode: proposal.longcode ?? '',
       dateStart: proposal.date_start ?? null,
       dateExpiry: proposal.date_expiry ?? null,
-      currency,
+      commission: proposal.commission === undefined ? null : Number(proposal.commission),
+      cancellation: proposal.cancellation ?? null,
+      limitOrder: proposal.limit_order ?? null,
+      contractDetails: proposal.contract_details ?? null,
+      currency
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Unable to quote this contract.' }, { status: 502 });
