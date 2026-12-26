@@ -47,12 +47,13 @@ export async function POST(request: Request) {
     const contractType = typeof body.contractType === 'string' ? body.contractType.trim().toUpperCase() : '';
     const currency = typeof body.currency === 'string' ? body.currency.trim().toUpperCase() : 'USD';
     const amount = Number(body.amount);
-    const duration = Number(body.duration);
+    const hasDuration = body.duration !== undefined && body.duration !== null;
+    const duration = hasDuration ? Number(body.duration) : undefined;
     const durationUnit = typeof body.durationUnit === 'string' ? body.durationUnit : 'm';
     if (!/^[A-Z0-9_]{2,30}$/.test(symbol) || !/^[A-Z_]{2,30}$/.test(contractType)) {
       return NextResponse.json({ error: 'Select a valid Deriv market and contract.' }, { status: 400 });
     }
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 10000 || !Number.isFinite(duration) || duration <= 0 || duration > 99999999) {
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 10000 || (hasDuration && (!Number.isFinite(duration) || Number(duration) <= 0 || Number(duration) > 99999999))) {
       return NextResponse.json({ error: 'Stake and duration must be greater than zero.' }, { status: 400 });
     }
     if (!/^[A-Z0-9]{2,20}$/.test(currency) || !['s','m','h','d','t'].includes(durationUnit)) {
@@ -60,7 +61,8 @@ export async function POST(request: Request) {
     }
     const parameters: Record<string, unknown> = {
       amount, basis: 'stake', contract_type: contractType, currency,
-      duration, duration_unit: durationUnit, underlying_symbol: symbol,
+      underlying_symbol: symbol,
+      ...(hasDuration ? { duration, duration_unit: durationUnit } : {}),
     };
     for (const key of ['barrier','barrier2','cancellation','multiplier','growth_rate','selected_tick','limit_order']) {
       if (body.parameters?.[key] !== undefined && body.parameters[key] !== '') parameters[key] = body.parameters[key];
