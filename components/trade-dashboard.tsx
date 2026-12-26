@@ -902,13 +902,9 @@ export function TradeDashboard() {
                                   barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT','VANILLALONGCALL','VANILLALONGPUT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[0] : selected?.barrier || selected?.highBarrier) ?? ''),
                                   barrier2: selected?.contractType === 'ACCU' ? '' : String(selected?.lowBarrier ?? ''),
                                   cancellation: '', takeProfit: '', stopLoss: '',
-                                  ...(selected?.expiryType === 'endtime' ? { expiryDate: new Date(Date.now() + (minimum?.unit === 'd' ? minimum.quantity : 1) * 86400000).toISOString().slice(0, 10), expiryTime: '23:59' } : {}),
-                                  allowEquals: firstChoice.contractType === 'CALLE' || firstChoice.contractType === 'PUTE',
-                                  multiplier: Number(selected?.multiplierRange?.[0]) > 0 ? Number(selected?.multiplierRange?.[0]) : 0,
-                                  growthRate: Number(selected?.growthRateRange?.[0]) > 0 ? Number(selected?.growthRateRange?.[0]) : 0,
-                                  payoutPerPoint: Number(selected?.payoutChoices?.[0]) > 0 ? Number(selected?.payoutChoices?.[0]) : 0,
-                                  amount: Number(selected?.defaultStake ?? selected?.minStake) > 0 ? Number(selected?.defaultStake ?? selected?.minStake) : 0,
-                                  takeProfit: '', stopLoss: '', cancellation: ''
+                                  expiryDate: selected?.expiryType === 'endtime' && minimum?.unit === 'd' ? new Date(Date.now() + minimum.quantity * 86400000).toISOString().slice(0, 10) : '',
+                                  expiryTime: '23:59',
+                                  allowEquals: firstChoice.contractType === 'CALLE' || firstChoice.contractType === 'PUTE'
                                 }));
                                 setContractPickerOpen(false);
                               }}>
