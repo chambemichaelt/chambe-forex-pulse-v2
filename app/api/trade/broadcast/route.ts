@@ -29,14 +29,7 @@ export async function POST(request: Request) {
     const symbol = typeof body.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
     const contractTypeValue = typeof body.contractType === 'string' ? body.contractType : body.direction;
     const contractType = typeof contractTypeValue === 'string' ? contractTypeValue.trim().toUpperCase() : '';
-    const supportedContractTypes = new Set([
-      'CALL','PUT','HIGHER','LOWER','UPORDOWN','EXPIRYRANGE','ONETOUCH','CALLE',
-      'ASIAND','EXPIRYRANGEE','DIGITDIFF','DIGITMATCH','DIGITOVER','PUTE',
-      'DIGITUNDER','NOTOUCH','RANGE','DIGITODD','TICKHIGH','TICKLOW','RESETCALL',
-      'RESETPUT','RUNHIGH','RUNLOW','ACCU','VANILLALONGCALL','VANILLALONGPUT',
-      'TURBOSLONG','TURBOSSHORT','MULTUP','MULTDOWN','ASIANU','EXPIRYMISSE',
-      'EXPIRYMISS','DIGITEVEN'
-    ]);
+    // Deriv's live contracts_for catalogue is authoritative; do not freeze the supported list here.
     const stake = Number(body.stake);
     const rawParameters = body.contractParameters && typeof body.contractParameters === 'object' && !Array.isArray(body.contractParameters)
       ? body.contractParameters as Record<string, unknown>
@@ -116,7 +109,7 @@ export async function POST(request: Request) {
     if (!/^[A-Z0-9_]{2,30}$/.test(symbol)) {
       return NextResponse.json({ error: 'Invalid Deriv symbol.' }, { status: 400 });
     }
-    if (!supportedContractTypes.has(contractType)) return NextResponse.json({ error: 'Unsupported Deriv contract type.' }, { status: 400 });
+    if (!/^[A-Z][A-Z0-9_]{1,29}$/.test(contractType)) return NextResponse.json({ error: 'Invalid Deriv contract type.' }, { status: 400 });
     if (!Number.isFinite(stake) || stake < 0.35 || stake > 1) {
       return NextResponse.json({ error: 'Demo signal stake must be between 0.35 and 1.00 account-currency units.' }, { status: 400 });
     }
