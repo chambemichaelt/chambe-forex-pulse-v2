@@ -88,7 +88,7 @@ const defaultForm = {
   amount: 1,
   duration: 5,
   durationUnit: 'm' as 's' | 'm' | 'h' | 'd' | 't',
-  expiryDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+  expiryDate: '',
   expiryTime: '23:59',
   multiplier: 100,
   growthRate: 0.03,
@@ -386,6 +386,7 @@ export function TradeDashboard() {
           : form.allowEquals && form.contractType === 'PUT' ? 'PUTE' : form.contractType;
         const parameters: Record<string, unknown> = {};
         const dateExpiry = selectedContract?.expiryType === 'endtime' ? Math.floor(new Date(`${form.expiryDate}T${form.expiryTime}:00Z`).getTime() / 1000) : undefined;
+        if (selectedContract?.expiryType === 'endtime' && (!Number.isFinite(dateExpiry) || Number(dateExpiry) <= Math.floor(Date.now() / 1000))) throw new Error('Choose a valid future expiry date and GMT time.');
         if (form.barrier.trim()) parameters.barrier = form.barrier.trim();
         if (form.barrier2.trim()) parameters.barrier2 = form.barrier2.trim();
         if (['MULTUP','MULTDOWN'].includes(form.contractType)) {
