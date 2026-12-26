@@ -349,8 +349,8 @@ export function TradeDashboard() {
             ...(Number.isFinite(growthDefault) && growthDefault > 0 ? { growthRate: growthDefault } : {}),
             ...(Number.isFinite(payoutDefault) && payoutDefault > 0 ? { payoutPerPoint: payoutDefault } : {}),
             ...(Number.isFinite(stakeDefault) && stakeDefault > 0 ? { amount: Math.min(1, Math.max(0.35, stakeDefault)) } : {}),
-            barrier: selected?.barrier || selected?.highBarrier || '',
-            barrier2: selected?.lowBarrier || '',
+            barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[Math.floor(selected.barrierChoices.length / 2)] : selected?.barrier || selected?.highBarrier) ?? ''),
+            barrier2: selected?.contractType === 'ACCU' ? '' : String(selected?.lowBarrier ?? ''),
           };
         });
       })
@@ -823,8 +823,8 @@ export function TradeDashboard() {
                                   ...current,
                                   contractType: firstChoice.contractType,
                                   ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}),
-                                  barrier: selected?.barrier || selected?.highBarrier || '',
-                                  barrier2: selected?.lowBarrier || '',
+                                  barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[Math.floor(selected.barrierChoices.length / 2)] : selected?.barrier || selected?.highBarrier) ?? ''),
+                                  barrier2: selected?.contractType === 'ACCU' ? '' : String(selected?.lowBarrier ?? ''),
                                   allowEquals: firstChoice.contractType === 'CALLE' || firstChoice.contractType === 'PUTE',
                                   ...(Number(selected?.multiplierRange?.[0]) > 0 ? { multiplier: Number(selected?.multiplierRange?.[0]) } : {}),
                                   ...(Number(selected?.growthRateRange?.[0]) > 0 ? { growthRate: Number(selected?.growthRateRange?.[0]) } : {}),
@@ -916,7 +916,7 @@ export function TradeDashboard() {
 
                   {activeContractFamily.choices.length > 1 ? <div className="dtrader-direction-buttons">{activeContractFamily.choices.map((choice) => <button type="button" key={choice.contractType} className={form.contractType === choice.contractType ? (['PUT','PUTE','LOWER','NOTOUCH','EXPIRYMISS','UPORDOWN','DIGITUNDER','DIGITDIFF','DIGITODD','VANILLALONGPUT','TURBOSSHORT','MULTDOWN','ASIAND','RESETPUT','RUNLOW','TICKLOW'].includes(choice.contractType) ? 'dtrader-buy-down active' : 'dtrader-buy-up active') : 'dtrader-direction-choice'} onClick={() => {
                         const selected = contractCatalog.find((item) => item.contractType === choice.contractType);
-                        setForm((current) => ({ ...current, contractType: choice.contractType, barrier: selected?.barrier || selected?.highBarrier || current.barrier, barrier2: selected?.lowBarrier || current.barrier2 }));
+                        setForm((current) => ({ ...current, contractType: choice.contractType, barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[Math.floor(selected.barrierChoices.length / 2)] : selected?.barrier || selected?.highBarrier) ?? current.barrier), barrier2: selected?.contractType === 'ACCU' ? '' : String(selected?.lowBarrier ?? current.barrier2) }));
                       }}>{choice.label}</button>)}</div> : null}
                 </div>
 
