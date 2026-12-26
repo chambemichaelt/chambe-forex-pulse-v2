@@ -42,11 +42,11 @@ const PRESENTATION: Record<string, ContractPresentation> = {
   ONETOUCH: { label: 'Touch', group: 'Highs & Lows' },
   NOTOUCH: { label: 'No Touch', group: 'Highs & Lows' },
   EXPIRYRANGE: { label: 'Ends Between', group: 'Highs & Lows' },
-  EXPIRYRANGEE: { label: 'Ends Between/Outside (variant)', group: 'Other' },
+
   RANGE: { label: 'Stays Between', group: 'Highs & Lows' },
   UPORDOWN: { label: 'Goes Outside', group: 'Highs & Lows' },
   EXPIRYMISS: { label: 'Ends Outside', group: 'Highs & Lows' },
-  EXPIRYMISSE: { label: 'Expiry Miss (variant)', group: 'Other' },
+
   DIGITMATCH: { label: 'Matches', group: 'Digits' },
   DIGITDIFF: { label: 'Differs', group: 'Digits' },
   DIGITEVEN: { label: 'Even', group: 'Digits' },
@@ -89,6 +89,10 @@ const FAMILY_DEFINITIONS: DTraderContractFamily[] = [
   { label: 'Over/Under', group: 'Digits', contractTypes: ['DIGITOVER','DIGITUNDER'], choices: [{ contractType: 'DIGITOVER', label: 'Over' }, { contractType: 'DIGITUNDER', label: 'Under' }] },
   { label: 'Call/Put', group: 'Vanillas', contractTypes: ['VANILLALONGCALL','VANILLALONGPUT'], choices: [{ contractType: 'VANILLALONGCALL', label: 'Call' }, { contractType: 'VANILLALONGPUT', label: 'Put' }] },
   { label: 'Turbo Up/Down', group: 'Turbo', contractTypes: ['TURBOSLONG','TURBOSSHORT'], choices: [{ contractType: 'TURBOSLONG', label: 'Up' }, { contractType: 'TURBOSSHORT', label: 'Down' }] },
+  { label: 'Asian Up/Down', group: 'Other', contractTypes: ['ASIANU','ASIAND'], choices: [{ contractType: 'ASIANU', label: 'Up' }, { contractType: 'ASIAND', label: 'Down' }] },
+  { label: 'Reset Call/Put', group: 'Other', contractTypes: ['RESETCALL','RESETPUT'], choices: [{ contractType: 'RESETCALL', label: 'Call' }, { contractType: 'RESETPUT', label: 'Put' }] },
+  { label: 'Run High/Low', group: 'Other', contractTypes: ['RUNHIGH','RUNLOW'], choices: [{ contractType: 'RUNHIGH', label: 'High' }, { contractType: 'RUNLOW', label: 'Low' }] },
+  { label: 'Tick High/Low', group: 'Other', contractTypes: ['TICKHIGH','TICKLOW'], choices: [{ contractType: 'TICKHIGH', label: 'High' }, { contractType: 'TICKLOW', label: 'Low' }] },
   { label: 'Accumulators', group: 'Accumulators', contractTypes: ['ACCU'], choices: [{ contractType: 'ACCU', label: 'Accumulators' }] },
 ];
 
