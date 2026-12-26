@@ -128,7 +128,7 @@ export function contractNeedsDuration(item?: DerivContractCatalogueItem | null):
   if (!item) return false;
   if (['MULTUP', 'MULTDOWN', 'ACCU'].includes(item.contractType) || item.expiryType === 'endtime') return false;
   const hasPositiveDuration = (value?: string | null) => {
-    const match = value?.trim().match(/^(\\d+)([smhdt])$/i);
+    const match = value?.trim().match(/^(\d+)([smhdt])$/i);
     return Boolean(match && Number(match[1]) > 0);
   };
   return hasPositiveDuration(item.minDuration) || hasPositiveDuration(item.maxDuration);
