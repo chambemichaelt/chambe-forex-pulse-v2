@@ -64,7 +64,7 @@ export async function POST(request: Request) {
       underlying_symbol: symbol,
       ...(hasDuration ? { duration, duration_unit: durationUnit } : {}),
     };
-    for (const key of ['barrier','barrier2','cancellation','multiplier','growth_rate','selected_tick','limit_order']) {
+    for (const key of ['barrier','barrier2','cancellation','multiplier','growth_rate','selected_tick','payout_per_point','limit_order']) {
       if (body.parameters?.[key] !== undefined && body.parameters[key] !== '') parameters[key] = body.parameters[key];
     }
     const proposal = await requestProposal(parameters);
