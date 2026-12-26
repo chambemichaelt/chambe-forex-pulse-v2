@@ -277,8 +277,16 @@ export function TradeDashboard() {
     : minContractDuration && maxContractDuration
       ? durationUnitOrder.slice(durationUnitOrder.indexOf(minContractDuration.unit), durationUnitOrder.indexOf(maxContractDuration.unit) + 1)
       : ['t', 's', 'm', 'h', 'd'];
-  const durationMin = sameDurationUnit && minContractDuration ? minContractDuration.quantity : 1;
-  const durationMax = sameDurationUnit && maxContractDuration ? maxContractDuration.quantity : 99999999;
+  const durationUnitSeconds: Record<DerivDurationUnit, number> = { t: Number.NaN, s: 1, m: 60, h: 3600, d: 86400 };
+  const convertDurationBound = (bound: { quantity: number; unit: DerivDurationUnit } | null, target: DerivDurationUnit, round: 'ceil' | 'floor') => {
+    if (!bound) return undefined;
+    if (bound.unit === target) return bound.quantity;
+    if (!Number.isFinite(durationUnitSeconds[bound.unit]) || !Number.isFinite(durationUnitSeconds[target])) return undefined;
+    const converted = bound.quantity * durationUnitSeconds[bound.unit] / durationUnitSeconds[target];
+    return round === 'ceil' ? Math.ceil(converted) : Math.floor(converted);
+  };
+  const durationMin = convertDurationBound(minContractDuration, form.durationUnit, 'ceil');
+  const durationMax = convertDurationBound(maxContractDuration, form.durationUnit, 'floor');
   const rawStakeMin = Number(selectedContract?.minStake ?? stakeBounds.min);
   const rawStakeMax = Number(selectedContract?.maxStake ?? stakeBounds.max);
   // Never substitute ForexPulse-wide stake limits for Deriv's per-symbol contract limits.
@@ -385,7 +393,7 @@ export function TradeDashboard() {
   }, [form.symbol, currentUser?.accountId]);
 
   useEffect(() => {
-    if (!loggedIn || !form.symbol || !form.contractType || !selectedContract || contractCatalog.length === 0 || !Number.isFinite(form.amount) || form.amount <= 0) {
+    if (!loggedIn || !form.symbol || !form.contractType || !selectedContract || contractCatalog.length === 0 || !Number.isFinite(form.amount) || form.amount <= 0 || (['MULTUP','MULTDOWN'].includes(form.contractType) && (!(selectedContract.multiplierRange?.length) || !selectedContract.multiplierRange.includes(form.multiplier))) || (form.contractType === 'ACCU' && (!(selectedContract.growthRateRange?.length) || !selectedContract.growthRateRange.includes(form.growthRate))) || (['TURBOSLONG','TURBOSSHORT'].includes(form.contractType) && (!(selectedContract.payoutChoices?.length) || !selectedContract.payoutChoices.includes(form.payoutPerPoint)))) {
       setQuote(null);
       setQuoteError('');
       return;
@@ -936,7 +944,7 @@ export function TradeDashboard() {
                       <div className="dtrader-field">
                         <span>Duration</span>
                         <div className="dtrader-duration-row">
-                          <input type="number" min={durationMin} max={durationMax} value={form.duration} onChange={(event) => setForm((current) => ({ ...current, duration: Math.min(durationMax, Math.max(durationMin, Number(event.target.value) || durationMin)) }))} />
+                          <input type="number" min={durationMin} max={durationMax} value={form.duration} onChange={(event) => { const value = Number(event.target.value); setForm((current) => ({ ...current, duration: Number.isFinite(value) ? Math.max(durationMin ?? value, Math.min(durationMax ?? value, value)) : current.duration })); }} />
                           <select value={form.durationUnit} onChange={(event) => setForm((current) => ({ ...current, durationUnit: event.target.value as typeof current.durationUnit }))}>
                             {durationUnits.map((unit) => <option key={unit} value={unit}>{({ s: 'Seconds', m: 'Minutes', h: 'Hours', d: 'Days', t: 'Ticks' } as const)[unit]}</option>)}
                           </select>
@@ -970,7 +978,7 @@ export function TradeDashboard() {
                       </>
                     ) : null}
 
-                    {['TURBOSLONG','TURBOSSHORT'].includes(form.contractType) ? <label className="dtrader-field"><span>Payout per point</span>{(selectedContract?.payoutChoices?.length ?? 0) > 0 ? <select value={form.payoutPerPoint} onChange={(event) => setForm((current) => ({ ...current, payoutPerPoint: Number(event.target.value) }))}>{selectedContract?.payoutChoices?.map((value) => <option key={String(value)} value={Number(value)}>{value}</option>)}</select> : <input type="number" min="0.01" step="0.01" value={form.payoutPerPoint} onChange={(event) => setForm((current) => ({ ...current, payoutPerPoint: Math.max(0.01, Number(event.target.value) || 0.01) }))} />}</label> : null}
+                    {['TURBOSLONG','TURBOSSHORT'].includes(form.contractType) ? <label className="dtrader-field"><span>Payout per point</span>{(selectedContract?.payoutChoices?.length ?? 0) > 0 ? <select value={form.payoutPerPoint} onChange={(event) => setForm((current) => ({ ...current, payoutPerPoint: Number(event.target.value) }))}>{selectedContract?.payoutChoices?.map((value) => <option key={String(value)} value={Number(value)}>{value}</option>)}</select> : <div className="feed-meta">Deriv did not provide payout-per-point choices for this symbol. This contract cannot be quoted until Deriv supplies them.</div>}</label> : null}
                     {['TICKHIGH','TICKLOW'].includes(form.contractType) ? <label className="dtrader-field"><span>Selected tick</span><input type="number" min="1" step="1" value={form.selectedTick} onChange={(event) => setForm((current) => ({ ...current, selectedTick: Math.max(1, Number(event.target.value) || 1) }))} /></label> : null}
                   </div>
 
