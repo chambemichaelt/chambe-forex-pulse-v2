@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { UserPanel } from './user-panel';
 import type { ConnectionMode } from '@/lib/types';
-import { DTRADER_GROUP_ORDER, contractNeedsBarrier, contractNeedsDuration, getDTraderContractGroups, getDTraderContractPresentation } from '@/lib/deriv-dtrader';
+import { DTRADER_GROUP_ORDER, contractNeedsBarrier, contractNeedsDuration, getDTraderContractFamilies, getDTraderFamilyForContract } from '@/lib/deriv-dtrader';
 
 type TradeContractType = string;
 
@@ -230,10 +230,12 @@ export function TradeDashboard() {
     currentUser?.role === 'broadcaster';
 
   const selectedContract = contractCatalog.find((item) => item.contractType === form.contractType);
-  const selectedContractPresentation = getDTraderContractPresentation(form.contractType);
+  const activeContractFamily = getDTraderFamilyForContract(form.contractType);
+  const selectedContractPresentation = { label: activeContractFamily.label, group: activeContractFamily.group };
   const filteredSymbols = activeSymbols.filter((item) => `${item.displayName} ${item.symbol} ${item.market ?? ''} ${item.submarket ?? ''}`.toLowerCase().includes(marketSearch.trim().toLowerCase()));
   const groupedSymbols = Array.from(new Set(filteredSymbols.map((item) => item.market || 'other'))).map((market) => ({ market, symbols: filteredSymbols.filter((item) => (item.market || 'other') === market) }));
-  const groupedContracts = getDTraderContractGroups(contractCatalog);
+  const contractFamilies = getDTraderContractFamilies(contractCatalog);
+  const groupedContracts = DTRADER_GROUP_ORDER.map((group) => ({ group, families: contractFamilies.filter((family) => family.group === group) })).filter((group) => group.families.length > 0);
   const minContractDuration = parseDerivDuration(selectedContract?.minDuration);
   const maxContractDuration = parseDerivDuration(selectedContract?.maxDuration);
   const sameDurationUnit = Boolean(minContractDuration && maxContractDuration && minContractDuration.unit === maxContractDuration.unit);
@@ -726,23 +728,24 @@ export function TradeDashboard() {
 
                   {contractPickerOpen ? (
                     <div className="dtrader-contract-picker">
-                      {DTRADER_GROUP_ORDER.map((groupName) => {
-                        const group = groupedContracts.find((item) => item.group === groupName);
-                        if (!group) return null;
-                        return <section key={groupName} className="dtrader-contract-group">
-                          <h4>{groupName}</h4>
+                      {groupedContracts.map((group) => (
+                        <section key={group.group} className="dtrader-contract-group">
+                          <h4>{group.group}</h4>
                           <div className="dtrader-contract-options">
-                            {group.contracts.map((item) => {
-                              const presentation = getDTraderContractPresentation(item.contractType);
-                              return <button type="button" key={item.contractType} className={form.contractType === item.contractType ? 'dtrader-contract-option selected' : 'dtrader-contract-option'} onClick={() => {
-                                const minimum = parseDerivDuration(item.minDuration || undefined);
-                                setForm((current) => ({ ...current, contractType: item.contractType, ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}), barrier: '', barrier2: '', takeProfit: '', stopLoss: '', cancellation: '' }));
+                            {group.families.map((family) => (
+                              <button type="button" key={family.label} className={activeContractFamily.label === family.label ? 'dtrader-contract-option selected' : 'dtrader-contract-option'} onClick={() => {
+                                const firstChoice = family.choices[0];
+                                const selected = contractCatalog.find((item) => item.contractType === firstChoice.contractType);
+                                const minimum = parseDerivDuration(selected?.minDuration || undefined);
+                                setForm((current) => ({ ...current, contractType: firstChoice.contractType, ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}), barrier: '', barrier2: '', takeProfit: '', stopLoss: '', cancellation: '' }));
                                 setContractPickerOpen(false);
                               }}>
-                                <strong>{presentation.label}</strong>
-                                <small>{item.contractType}</small>
-                              </button>;
-                            })}
+                                <strong>{family.label}</strong>
+                              </button>
+                            ))}
+                          </div>
+                        </section>
+                      ))}
                           </div>
                         </section>;
                       })}
@@ -816,7 +819,7 @@ export function TradeDashboard() {
                     </div>
                   ) : null}
 
-                  {['MULTUP','MULTDOWN'].includes(form.contractType) ? <div className="dtrader-direction-buttons"><button type="button" className={form.contractType === 'MULTUP' ? 'dtrader-buy-up active' : 'dtrader-buy-up'} onClick={() => setForm((current) => ({ ...current, contractType: 'MULTUP' }))}>↗ Up</button><button type="button" className={form.contractType === 'MULTDOWN' ? 'dtrader-buy-down active' : 'dtrader-buy-down'} onClick={() => setForm((current) => ({ ...current, contractType: 'MULTDOWN' }))}>↘ Down</button></div> : null}
+                  {activeContractFamily.choices.length > 1 ? <div className="dtrader-direction-buttons">{activeContractFamily.choices.map((choice) => <button type="button" key={choice.contractType} className={form.contractType === choice.contractType ? (choice.label.toLowerCase().includes('down') || choice.label.toLowerCase().includes('fall') || choice.label.toLowerCase().includes('lower') || choice.label.toLowerCase().includes('no touch') || choice.label.toLowerCase().includes('outside') || choice.label.toLowerCase().includes('under') || choice.label.toLowerCase().includes('differs') || choice.label.toLowerCase().includes('odd') || choice.label.toLowerCase().includes('put') ? 'dtrader-buy-down active' : 'dtrader-buy-up active') : 'dtrader-direction-choice'} onClick={() => setForm((current) => ({ ...current, contractType: choice.contractType }))}>{choice.label}</button>)}</div> : null}
                 </div>
 
                 <div className="glass-card panel" style={{ marginTop: 12 }}>
