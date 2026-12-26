@@ -881,12 +881,18 @@ export function TradeDashboard() {
                                 const firstChoice = family.choices[0];
                                 const selected = contractCatalog.find((item) => item.contractType === firstChoice.contractType);
                                 const minimum = parseDerivDuration(selected?.minDuration || undefined);
+                                const stakeDefault = Number(selected?.defaultStake ?? selected?.minStake);
                                 setForm((current) => ({
                                   ...current,
                                   contractType: firstChoice.contractType,
                                   ...(minimum ? { duration: minimum.quantity, durationUnit: minimum.unit } : {}),
-                                  barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[Math.floor(selected.barrierChoices.length / 2)] : selected?.barrier || selected?.highBarrier) ?? ''),
+                                  amount: Number.isFinite(stakeDefault) && stakeDefault > 0 ? Math.min(Number(selected?.maxStake ?? stakeDefault), Math.max(Number(selected?.minStake ?? stakeDefault), stakeDefault)) : 0,
+                                  multiplier: Number(selected?.multiplierRange?.[0]) > 0 ? Number(selected?.multiplierRange?.[0]) : 0,
+                                  growthRate: Number(selected?.growthRateRange?.[0]) > 0 ? Number(selected?.growthRateRange?.[0]) : 0,
+                                  payoutPerPoint: Number(selected?.payoutChoices?.[0]) > 0 ? Number(selected?.payoutChoices?.[0]) : 0,
+                                  barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT','VANILLALONGCALL','VANILLALONGPUT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[0] : selected?.barrier || selected?.highBarrier) ?? ''),
                                   barrier2: selected?.contractType === 'ACCU' ? '' : String(selected?.lowBarrier ?? ''),
+                                  cancellation: '', takeProfit: '', stopLoss: '',
                                   ...(selected?.expiryType === 'endtime' ? { expiryDate: new Date(Date.now() + (minimum?.unit === 'd' ? minimum.quantity : 1) * 86400000).toISOString().slice(0, 10), expiryTime: '23:59' } : {}),
                                   allowEquals: firstChoice.contractType === 'CALLE' || firstChoice.contractType === 'PUTE',
                                   multiplier: Number(selected?.multiplierRange?.[0]) > 0 ? Number(selected?.multiplierRange?.[0]) : 0,
@@ -982,7 +988,8 @@ export function TradeDashboard() {
 
                   {activeContractFamily.choices.length > 1 ? <div className="dtrader-direction-buttons">{activeContractFamily.choices.map((choice) => <button type="button" key={choice.contractType} className={form.contractType === choice.contractType ? (['PUT','PUTE','LOWER','NOTOUCH','EXPIRYMISS','UPORDOWN','DIGITUNDER','DIGITDIFF','DIGITODD','VANILLALONGPUT','TURBOSSHORT','MULTDOWN','ASIAND','RESETPUT','RUNLOW','TICKLOW'].includes(choice.contractType) ? 'dtrader-buy-down active' : 'dtrader-buy-up active') : 'dtrader-direction-choice'} onClick={() => {
                         const selected = contractCatalog.find((item) => item.contractType === choice.contractType);
-                        setForm((current) => ({ ...current, contractType: choice.contractType, barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[Math.floor(selected.barrierChoices.length / 2)] : selected?.barrier || selected?.highBarrier) ?? current.barrier), barrier2: selected?.contractType === 'ACCU' ? '' : String(selected?.lowBarrier ?? current.barrier2) }));
+                        const stakeDefault = Number(selected?.defaultStake ?? selected?.minStake);
+                        setForm((current) => ({ ...current, contractType: choice.contractType, amount: Number.isFinite(stakeDefault) && stakeDefault > 0 ? stakeDefault : 0, multiplier: Number(selected?.multiplierRange?.[0]) > 0 ? Number(selected?.multiplierRange?.[0]) : 0, growthRate: Number(selected?.growthRateRange?.[0]) > 0 ? Number(selected?.growthRateRange?.[0]) : 0, payoutPerPoint: Number(selected?.payoutChoices?.[0]) > 0 ? Number(selected?.payoutChoices?.[0]) : 0, barrier: selected?.contractType === 'ACCU' ? '' : String((['TURBOSLONG','TURBOSSHORT','VANILLALONGCALL','VANILLALONGPUT'].includes(selected?.contractType || '') && selected?.barrierChoices?.length ? selected.barrierChoices[0] : selected?.barrier || selected?.highBarrier) ?? ''), barrier2: selected?.contractType === 'ACCU' ? '' : String(selected?.lowBarrier ?? ''), cancellation: '', takeProfit: '', stopLoss: '' }));
                       }}>{choice.label}</button>)}</div> : null}
                 </div>
 
