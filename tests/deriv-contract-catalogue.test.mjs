@@ -37,6 +37,38 @@ const catalogue = await new Promise((resolve, reject) => {
   }, { once: true });
 });
 
+const activeSymbols = await new Promise((resolve, reject) => {
+  const socket = new WebSocket(endpoint);
+  const timeout = setTimeout(() => {
+    try { socket.close(); } catch {}
+    reject(new Error('Timed out connecting to Deriv active-symbol catalogue.'));
+  }, 15000);
+  const finish = (error, value) => {
+    clearTimeout(timeout);
+    try { socket.close(); } catch {}
+    if (error) reject(error);
+    else resolve(value);
+  };
+  socket.addEventListener('open', () => {
+    socket.send(JSON.stringify({ active_symbols: 'full', req_id: 702 }));
+  }, { once: true });
+  socket.addEventListener('message', (event) => {
+    let payload;
+    try { payload = JSON.parse(String(event.data)); } catch { return; }
+    if (payload.req_id !== 702) return;
+    if (payload.error) {
+      finish(new Error(payload.error.message || 'Deriv rejected active_symbols.'));
+      return;
+    }
+    finish(null, payload.active_symbols ?? payload.data?.active_symbols ?? []);
+  });
+  socket.addEventListener('error', () => finish(new Error('Unable to reach Deriv active-symbol WebSocket.')), { once: true });
+});
+
+assert.ok(Array.isArray(activeSymbols), 'Deriv must return the full active-symbol list');
+assert.ok(activeSymbols.length > 0, 'Deriv must expose active trading symbols');
+assert.ok(activeSymbols.some((item) => typeof item.underlying_symbol === 'string'), 'Active symbols must include Deriv underlying_symbol values');
+
 assert.ok(Array.isArray(catalogue.available), 'Deriv must return an available-contract list');
 assert.ok(catalogue.available.length > 0, 'The selected underlying must expose at least one contract');
 
@@ -75,6 +107,8 @@ console.log(JSON.stringify({
   ok: true,
   symbol,
   availableContractCount: catalogue.available.length,
+  activeSymbolCount: activeSymbols.length,
+  marketCategories: [...new Set(activeSymbols.map((item) => item.market).filter(Boolean))].sort(),
   contractTypes: types,
   contractFieldAudit,
 }, null, 2));
