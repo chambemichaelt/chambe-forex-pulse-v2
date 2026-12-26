@@ -742,23 +742,39 @@ export function TradeDashboard() {
                   {marketPickerOpen ? (
                     <div className="dtrader-market-picker">
                       <input aria-label="Search Deriv markets" type="search" placeholder="Search markets" value={marketSearch} onChange={(event) => setMarketSearch(event.target.value)} autoComplete="off" />
+                      <div className="dtrader-market-tabs">
+                        {marketTabs.map((tab) => <button type="button" key={tab.value} className={marketFilter === tab.value ? 'active' : ''} onClick={() => setMarketFilter(tab.value)}>{tab.label}</button>)}
+                      </div>
                       <div className="dtrader-market-columns">
                         <div className="dtrader-market-groups">
                           {groupedSymbols.map((group) => (
                             <div key={group.market} className="dtrader-market-group">
-                              <div className="dtrader-group-heading">{group.market.replaceAll('_', ' ')}</div>
-                              {group.symbols.map((item) => (
-                                <button type="button" key={item.symbol} className={form.symbol === item.symbol ? 'dtrader-market-item selected' : 'dtrader-market-item'} onClick={() => { setForm((current) => ({ ...current, symbol: item.symbol, barrier: '', barrier2: '' })); setMarketPickerOpen(false); setMarketSearch(''); }}>
-                                  <span><strong>{item.displayName}</strong><small>{item.symbol} · {(item.submarket || item.subgroup || '').replaceAll('_', ' ')}</small></span>
-                                  <span className={item.isTradingSuspended ? 'dtrader-market-status suspended' : 'dtrader-market-status'}>{item.isTradingSuspended ? 'Suspended' : item.exchangeIsOpen === false ? 'Closed' : 'Open'}</span>
-                                </button>
+                              <div className="dtrader-group-heading">{group.marketLabel}</div>
+                              {group.subgroups.map((subgroup) => (
+                                <section key={subgroup.subgroup} className="dtrader-symbol-subgroup">
+                                  {subgroup.subgroup !== 'none' ? <div className="dtrader-subgroup-heading">{subgroup.subgroupLabel}</div> : null}
+                                  {subgroup.submarkets.map((submarket, index) => (
+                                    <div key={submarket.submarketLabel + index} className="dtrader-symbol-submarket">
+                                      {submarket.submarketLabel && submarket.submarketLabel !== subgroup.subgroupLabel ? <div className="dtrader-submarket-heading">{submarket.submarketLabel}</div> : null}
+                                      {submarket.symbols.map((item) => (
+                                        <div key={item.symbol} className={form.symbol === item.symbol ? 'dtrader-market-item selected' : 'dtrader-market-item'}>
+                                          <button type="button" className="dtrader-symbol-select" onClick={() => { setForm((current) => ({ ...current, symbol: item.symbol, barrier: '', barrier2: '' })); setMarketPickerOpen(false); setMarketSearch(''); setMarketFilter('all'); }}>
+                                            <span><strong>{item.displayName}</strong><small>{item.symbol}</small></span>
+                                            <span className={item.isTradingSuspended ? 'dtrader-market-status suspended' : 'dtrader-market-status'}>{item.isTradingSuspended ? 'Suspended' : item.exchangeIsOpen === false ? 'Closed' : 'Open'}</span>
+                                          </button>
+                                          <button type="button" className="dtrader-favorite-toggle" aria-label={favoriteSymbols.includes(item.symbol) ? 'Remove favourite' : 'Add favourite'} onClick={() => setFavoriteSymbols((current) => current.includes(item.symbol) ? current.filter((symbol) => symbol !== item.symbol) : [...current, item.symbol])}>{favoriteSymbols.includes(item.symbol) ? '★' : '☆'}</button>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  ))}
+                                </section>
                               ))}
                             </div>
                           ))}
                           {groupedSymbols.length === 0 ? <div className="feed-meta">No matching Deriv markets.</div> : null}
                         </div>
                       </div>
-                    </div>
+                    </div>/div>
                   ) : null}
 
                   {contractPickerOpen ? (
