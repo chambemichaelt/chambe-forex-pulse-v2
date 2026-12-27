@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 
 const APP_ID =
-  process.env.NEXT_PUBLIC_DERIV_APP_ID || '34yYmvMto9OabbxhKj2Rz';
+  process.env.DERIV_APP_ID || process.env.NEXT_PUBLIC_DERIV_APP_ID;
 
 const APP_URL =
   process.env.NEXT_PUBLIC_APP_URL ||
@@ -21,6 +21,13 @@ function base64Url(buffer: Buffer): string {
 }
 
 export async function GET(request: NextRequest) {
+  if (!APP_ID) {
+    return NextResponse.json(
+      { error: 'Deriv application ID is not configured on the server.' },
+      { status: 503 }
+    );
+  }
+
   const state = base64Url(crypto.randomBytes(32));
   const codeVerifier = base64Url(crypto.randomBytes(32));
 
@@ -33,7 +40,11 @@ export async function GET(request: NextRequest) {
   oauthUrl.searchParams.set('response_type', 'code');
   oauthUrl.searchParams.set('client_id', APP_ID);
   oauthUrl.searchParams.set('redirect_uri', REDIRECT_URI);
-  oauthUrl.searchParams.set('scope', 'trade application_read');
+  oauthUrl.searchParams.set(
+    'scope',
+    process.env.NEXT_PUBLIC_DERIV_OAUTH_SCOPES ||
+      'trade account_manage application_read'
+  );
   oauthUrl.searchParams.set('state', state);
   oauthUrl.searchParams.set('code_challenge', codeChallenge);
   oauthUrl.searchParams.set('code_challenge_method', 'S256');
