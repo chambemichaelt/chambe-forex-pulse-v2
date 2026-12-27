@@ -14,7 +14,7 @@ import {
 } from '@/lib/registration';
 
 const CLIENT_ID =
-  process.env.NEXT_PUBLIC_DERIV_APP_ID || '34y4evMto90zbbhkjKj2Rz';
+  process.env.DERIV_APP_ID || process.env.NEXT_PUBLIC_DERIV_APP_ID;
 
 const APP_URL =
   process.env.NEXT_PUBLIC_APP_URL ||
@@ -48,6 +48,12 @@ export async function GET(request: Request) {
   if (error) {
     return NextResponse.redirect(
       `${APP_URL}?error=${encodeURIComponent(error)}`
+    );
+  }
+
+  if (!CLIENT_ID) {
+    return NextResponse.redirect(
+      `${APP_URL}?error=deriv_app_id_not_configured`
     );
   }
 
@@ -227,7 +233,7 @@ export async function GET(request: Request) {
       accountId: account.accountId,
       accessToken,
       refreshToken: tokenData.refresh_token,
-      scopes: ['trade', 'application_read'],
+      scopes: ['trade', 'account_manage', 'application_read'],
       role,
     });
 
